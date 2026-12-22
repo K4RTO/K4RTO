@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
+
+import { createPortal } from "react-dom";
 
 export interface MenuItem {
   label?: string;
@@ -20,74 +22,63 @@ interface ContextMenuProps {
 export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    function handler(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+  useLayoutEffect(() => {
+    const menu = ref.current!;
+    function place() {
+      menu.style.left = Math.max(12, Math.min(x, innerWidth - menu.offsetWidth - 12)) + "px";
+      menu.style.top = Math.max(36, Math.min(y, innerHeight - menu.offsetHeight - 12)) + "px";
     }
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [x, y, items]);
+
+  useLayoutEffect(() => {
+    const menu = ref.current!;
+    menu.querySelector<HTMLButtonElement>("button:enabled")?.focus({ preventScroll: true });
+  }, []);
+
+  useLayoutEffect(() => {
+    const menu = ref.current!;
+    function outside(e: MouseEvent) {
+      if (!menu.contains(e.target as Node)) onClose();
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("keydown", escape);
+    };
   }, [onClose]);
 
-  // Clamp position so menu doesn't go off-screen
-  const clampedX = Math.min(x, window.innerWidth - 240);
-  const clampedY = Math.min(y, window.innerHeight - items.length * 28 - 16);
-
-  return (
+  // Mount outside transformed Dock and window ancestors so x/y remain viewport coordinates.
+  return createPortal(
     <div
       ref={ref}
-      onContextMenu={e => e.preventDefault()}
-      className="glass-surface glass-radius-popover"
-      style={{
-        position: "fixed",
-        left: clampedX,
-        top: clampedY,
-        zIndex: 99999,
-        minWidth: 220,
-        padding: "4px 0",
-        userSelect: "none",
-      }}
+      className="system-popover menu-list fixed z-[99999] min-w-[220px] select-none"
+      onContextMenu={e => { e.preventDefault(); e.stopPropagation(); }}
     >
-      {items.map((item, i) => {
-        if (item.separator) {
-          return (
-            <div
-              key={i}
-              style={{ height: 1, backgroundColor: "rgba(255,255,255,0.09)", margin: "3px 8px" }}
-            />
-          );
-        }
-        return (
-          <div
-            key={i}
-            onClick={() => { if (!item.disabled && item.action) { item.action(); onClose(); } }}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "5px 14px",
-              fontSize: 13,
-              color: item.disabled ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.9)",
-              cursor: item.disabled ? "default" : "pointer",
-              borderRadius: 5,
-              margin: "1px 4px",
-              transition: "background-color 0.08s",
-            }}
-            onMouseEnter={e => {
-              if (!item.disabled) (e.currentTarget as HTMLElement).style.backgroundColor = "rgba(255,255,255,0.12)";
-            }}
-            onMouseLeave={e => {
-              (e.currentTarget as HTMLElement).style.backgroundColor = "transparent";
-            }}
-          >
-            <span>{item.label}</span>
-            {item.shortcut && (
-              <span style={{ color: "rgba(255,255,255,0.35)", fontSize: 12, marginLeft: 20 }}>
-                {item.shortcut}
-              </span>
-            )}
-          </div>
-        );
-      })}
-    </div>
+      {items.map((item, i) => item.separator ? (
+        <div key={i} className="my-1 mx-3 h-px bg-white/15" />
+      ) : (
+        <button
+          key={i}
+          type="button"
+          disabled={item.disabled}
+          onClick={e => {
+            e.stopPropagation();
+            item.action?.();
+            onClose();
+          }}
+        >
+          <span>{item.label}</span>
+          {item.shortcut && <span className="text-xs opacity-70 ml-5">{item.shortcut}</span>}
+        </button>
+      ))}
+    </div>,
+    document.body
   );
 }

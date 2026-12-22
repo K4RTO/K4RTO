@@ -17,9 +17,11 @@ function TrafficLights({
   onMinimize: () => void;
   onMaximize: () => void;
 }) {
+  const t = useT();
   return (
-    <div className="flex items-center gap-2 group">
+    <div className="traffic-lights flex items-center gap-2 group">
       <button
+        aria-label={t("menu.file.closeWindow")}
         onClick={(e) => { e.stopPropagation(); onClose(); }}
         className="w-3 h-3 rounded-full flex items-center justify-center"
         style={{ backgroundColor: "#FF5F57" }}
@@ -29,6 +31,7 @@ function TrafficLights({
         </svg>
       </button>
       <button
+        aria-label={t("menu.window.minimize")}
         onClick={(e) => { e.stopPropagation(); onMinimize(); }}
         className="w-3 h-3 rounded-full flex items-center justify-center"
         style={{ backgroundColor: "#FFBD2E" }}
@@ -38,6 +41,7 @@ function TrafficLights({
         </svg>
       </button>
       <button
+        aria-label={t("menu.window.zoom")}
         onClick={(e) => { e.stopPropagation(); onMaximize(); }}
         className="w-3 h-3 rounded-full flex items-center justify-center"
         style={{ backgroundColor: "#28C840" }}
@@ -135,7 +139,8 @@ export function Window({
   windowState: WindowState;
   children: ReactNode;
 }) {
-  const { dispatch, focusWindow, closeWindow } = useWindowManager();
+  const { state, dispatch, focusWindow, closeWindow } = useWindowManager();
+  const front = state.windowOrder.findLast(id => state.windows.get(id)?.status !== "minimized");
   const { getProcessByWindowId, kill } = useProcesses();
   const t = useT();
   const titleBarRef = useRef<HTMLDivElement>(null);
@@ -181,7 +186,8 @@ export function Window({
 
       const startX = e.clientX;
       const startY = e.clientY;
-      const startPos = { x: windowState.rect.x, y: windowState.rect.y };
+      const frame = e.currentTarget.parentElement!;
+      const startPos = { x: frame.offsetLeft, y: frame.offsetTop };
 
       if (windowState.status === "maximized") {
         dispatch({ type: "RESTORE_WINDOW", id: windowState.id });
@@ -216,7 +222,7 @@ export function Window({
         // the final cursor position rather than trusting setSnapZone — React
         // state updates are async so the latest move event might not have
         // committed yet.
-        const dockReserve = 80;  // approximate dock height, mirrors MAXIMIZE_WINDOW reducer
+        const dockReserve = 106;
         const w = window.innerWidth;
         const h = window.innerHeight;
         let finalZone: SnapZone = null;
@@ -331,14 +337,17 @@ export function Window({
   return (
     <div
       className="absolute overflow-hidden window-glass-frame"
+      data-front={front === windowState.id}
+      data-app={windowState.appId}
       style={{
-        left: windowState.rect.x,
-        top: windowState.rect.y,
+        left: windowState.status === "maximized" ? 0 : `clamp(0px, ${windowState.rect.x}px, 100vw - ${windowState.rect.width}px)`,
+        top: windowState.status === "maximized" ? 28 : `clamp(28px, ${windowState.rect.y}px, 100dvh - ${windowState.rect.height + 106}px)`,
+        maxHeight: "calc(100dvh - 134px)",
+        maxWidth: "100vw",
         width: windowState.rect.width,
         height: windowState.rect.height,
         zIndex: windowState.zIndex,
-        borderRadius: windowState.status === "maximized" ? 0 : 10,
-        boxShadow: "0 28px 80px 6px rgba(0,0,0,0.44), 0 0 0 0.5px rgba(255,255,255,0.16)",
+        borderRadius: windowState.status === "maximized" ? 0 : 17,
         animation: animAnimation,
         transform: animTransform,
         opacity: animOpacity,
@@ -352,15 +361,13 @@ export function Window({
       {/* Title bar */}
       <div
         ref={titleBarRef}
-        className="glass-surface glass-thin glass-liquid flex items-center h-[38px] select-none"
+        className="window-cap flex items-center h-[38px] select-none"
         style={{
-          paddingLeft: 16,
-          paddingRight: 16,
+          paddingLeft: 19,
+          paddingRight: 19,
           borderRadius: 0,
           borderBottom: "1px solid rgba(255,255,255,0.07)",
           cursor: "default",
-          // Preserve both inset highlights from .glass-surface; suppress outer shadow (we're inside a window)
-          boxShadow: "inset 0 0.5px 0 var(--glass-highlight-top), inset 0 -0.5px 0 var(--glass-highlight-bottom)",
         }}
         onPointerDown={onDragStart}
       >
@@ -369,8 +376,7 @@ export function Window({
           onMinimize={handleMinimize}
           onMaximize={handleMaximize}
         />
-        <span className="flex-1 text-center text-[13px] font-medium truncate pointer-events-none"
-          style={{ color: "rgba(255,255,255,0.85)" }}>
+        <span className="flex-1 text-center text-[13px] font-semibold truncate pointer-events-none">
           {displayTitle}
         </span>
         <div className="w-[52px]" />
@@ -378,7 +384,7 @@ export function Window({
 
       {/* Content area — transparent canvas; individual apps paint their own glass */}
       <div
-        className="flex-1 overflow-auto"
+        className="relative flex-1 overflow-auto"
         style={{
           backgroundColor: "transparent",
           height: `calc(100% - 38px)`,
@@ -403,7 +409,7 @@ export function Window({
 /** Translucent preview rectangle showing where a drag-snap will land. */
 function SnapPreview({ zone }: { zone: "max" | "left" | "right" }) {
   const MENU_BAR = 28;
-  const DOCK_RESERVE = 80;
+  const DOCK_RESERVE = 106;
   let style: React.CSSProperties = { left: 0, top: MENU_BAR };
   if (zone === "max") {
     style = { left: 0, top: MENU_BAR, width: "100vw", height: `calc(100vh - ${MENU_BAR + DOCK_RESERVE}px)` };

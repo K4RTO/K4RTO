@@ -8,25 +8,9 @@ import type { Lang } from "@/contexts/SystemContext";
 import { getDefaultAppForFile, getFileLaunchMeta } from "@/services/app-manager";
 import { fileIconForName, searchFiles } from "@/services/file-index";
 
-// ── App display metadata ─────────────────────────────────────────────────────
-// Emoji glyph + i18n key per dock app. Keep this in sync with src/apps/registry.ts.
+import { dockAppItems } from "@/components/dock/Dock";
 
-const APP_ICONS: Record<string, string> = {
-  finder: "🗂",  terminal: "⌨", safari: "🧭", notes: "📝",
-  textedit: "📄", settings: "⚙", calculator: "🔢", calendar: "📅",
-  clock: "🕐",  preview: "🖼️", vscode: "</>", word: "📘", music: "🎵",
-  game2048: "🎮", minesweeper: "💣", snake: "🐍", tetris: "🧱",
-};
-
-const APP_NAME_KEYS: Record<string, string> = {
-  finder: "dock.finder", safari: "dock.safari", notes: "dock.notes",
-  textedit: "dock.textedit", terminal: "dock.terminal",
-  calculator: "dock.calculator", calendar: "dock.calendar",
-  settings: "dock.settings", clock: "dock.clock", preview: "dock.preview",
-  vscode: "dock.vscode", word: "dock.word", music: "dock.music",
-  game2048: "dock.game2048", minesweeper: "dock.minesweeper", snake: "dock.snake",
-  tetris: "dock.tetris",
-};
+const dockApps = new Map(dockAppItems.map(item => [item.appId, item]));
 
 // ── Portfolio commands ───────────────────────────────────────────────────────
 // Curated shortcuts that aren't "launch an app" — these answer questions a
@@ -183,7 +167,7 @@ function SpotlightPreview({
   if (result.kind === "app" || result.kind === "command" || result.kind === "terminal-command") {
     return (
       <div className={`${ROOT} flex flex-col items-center justify-center px-6`}>
-        <div style={{ fontSize: 56, lineHeight: 1, marginBottom: 14 }}>{result.icon}</div>
+        <div style={{ fontSize: 56, lineHeight: 1, marginBottom: 14, width: result.kind === "app" ? 66 : undefined }}>{result.icon}</div>
         <div style={{ color: "rgba(255,255,255,0.92)", fontSize: 15, fontWeight: 600, textAlign: "center" }}>
           {result.label}
         </div>
@@ -249,7 +233,7 @@ function SpotlightPreview({
 type SpotlightResult =
   | { kind: "command";    id: string; label: string; subtitle: string; icon: string; action: PortfolioAction }
   | { kind: "terminal-command"; id: string; label: string; subtitle: string; icon: string; command: string }
-  | { kind: "app";        id: string; label: string; subtitle: string; icon: string; appId: string }
+  | { kind: "app";        id: string; label: string; subtitle: string; icon: React.ReactNode; appId: string }
   | { kind: "file";       id: string; label: string; subtitle: string; icon: string; filePath: string; fileName: string }
   | { kind: "math";       id: string; label: string; subtitle: string; value: string }
   | { kind: "suggestion"; id: string; label: string; subtitle: string };
@@ -475,6 +459,10 @@ export function Spotlight({ onClose, onLaunchApp }: SpotlightProps) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    listRef.current?.children[selected]?.scrollIntoView({ block: "nearest" });
+  }, [selected, query]);
 
   useEffect(() => { inputRef.current?.focus(); }, []);
 
@@ -546,14 +534,15 @@ export function Spotlight({ onClose, onLaunchApp }: SpotlightProps) {
 
     // 2. Apps by localized + English name.
     for (const app of getAllApps()) {
-      const localized = APP_NAME_KEYS[app.id] ? t(APP_NAME_KEYS[app.id]) : app.name;
+      const item = dockApps.get(app.id);
+      const localized = item ? t(item.nameKey) : app.name;
       if (localized.toLowerCase().includes(q) || app.name.toLowerCase().includes(q)) {
         out.push({
           kind: "app",
           id: `app:${app.id}`,
           label: localized,
           subtitle: t("spotlight.application"),
-          icon: APP_ICONS[app.id] ?? APP_ICON_FALLBACK,
+          icon: item?.svgIcon ?? APP_ICON_FALLBACK,
           appId: app.id,
         });
       }
@@ -645,11 +634,11 @@ export function Spotlight({ onClose, onLaunchApp }: SpotlightProps) {
   return (
     <div
       className="fixed inset-0 flex items-start justify-center"
-      style={{ zIndex: 99990, backgroundColor: "rgba(0,0,0,0.35)", backdropFilter: "blur(2px)", WebkitBackdropFilter: "blur(2px)", paddingTop: "18vh" }}
+      style={{ zIndex: 99990, backgroundColor: "rgba(5,8,33,0.18)", paddingTop: "16vh" }}
       onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
-        className="glass-surface glass-thick glass-shadow-lg glass-radius-popover"
+        className="system-popover search-panel"
         // Wider when we have results so the right-hand preview pane fits;
         // collapses back to 640 when there's nothing to preview (e.g. empty
         // query, search-the-web suggestion only). Matches real macOS Spotlight,
@@ -662,7 +651,7 @@ export function Spotlight({ onClose, onLaunchApp }: SpotlightProps) {
       >
         {/* Search input — px-6 (24px) for the macOS Spotlight breathing room.
             px-5 (20px) was visibly cramped against the rounded corners. */}
-        <div className="flex items-center gap-3 px-6" style={{ height: 58 }}>
+        <div className="flex items-center gap-4 px-6" style={{ height: 66 }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2.5" strokeLinecap="round">
             <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
           </svg>
@@ -672,14 +661,14 @@ export function Spotlight({ onClose, onLaunchApp }: SpotlightProps) {
             onChange={e => { setQuery(e.target.value); setSelected(0); }}
             onKeyDown={onKeyDown}
             placeholder={t("spotlight.placeholder")}
-            className="flex-1 bg-transparent outline-none border-none text-[18px]"
-            style={{ color: "rgba(255,255,255,0.9)", caretColor: "#0058d0" }}
+            aria-label={t("spotlight.placeholder")}
+            className="min-w-0 flex-1 bg-transparent outline-none border-none text-[21px] text-white placeholder:text-white/65"
             spellCheck={false}
             autoComplete="off"
           />
           {query && (
             <button
-              onClick={() => setQuery("")}
+              onClick={() => { setQuery(""); setSelected(0); inputRef.current?.focus(); }}
               style={{ color: "rgba(255,255,255,0.3)", fontSize: 18, lineHeight: 1 }}
               aria-label={t("spotlight.clearQuery")}
             >×</button>
@@ -692,19 +681,18 @@ export function Spotlight({ onClose, onLaunchApp }: SpotlightProps) {
         {results.length > 0 && (
           <div
             className="flex"
-            style={{ borderTop: "1px solid rgba(255,255,255,0.08)", maxHeight: 420 }}
+            style={{ borderTop: "1px solid rgba(255,255,255,0.14)", maxHeight: "min(420px, 80vh - 70px)" }}
           >
             <div
-              style={{ width: 460, overflowY: "auto", borderRight: "1px solid rgba(255,255,255,0.06)" }}
+              className="search-list"
+              ref={listRef}
+              style={{ width: 460, overflowY: "auto", borderRight: "1px solid rgba(255,255,255,0.12)" }}
             >
             {results.map((r, i) => (
               <div
                 key={r.id}
-                className="flex items-center gap-3 px-6 cursor-default"
-                style={{
-                  height: 48,
-                  backgroundColor: i === selected ? "rgba(0,88,208,0.9)" : "transparent",
-                }}
+                className="flex items-center gap-3 px-3 rounded-xl cursor-default h-[50px]"
+                data-selected={i === selected}
                 onMouseEnter={() => setSelected(i)}
                 onMouseDown={() => launch(r)}
               >
@@ -728,7 +716,7 @@ export function Spotlight({ onClose, onLaunchApp }: SpotlightProps) {
                   {r.subtitle && (
                     <span
                       className="truncate"
-                      style={{ color: i === selected ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.4)", fontSize: 11 }}
+                      style={{ color: "rgba(255,255,255,0.72)", fontSize: 11 }}
                     >
                       {r.subtitle}
                     </span>

@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useSystem, useT } from "@/contexts/SystemContext";
-import { Wallpaper } from "@/components/desktop/Wallpaper";
 import { withBase } from "@/lib/paths";
 
 interface LoginScreenProps {
+  onOpening: () => void;
   /** Called when the user dismisses the lock screen (login, ESC, or click-anywhere). */
   onUnlock: () => void;
 }
@@ -23,7 +23,7 @@ interface LoginScreenProps {
  * is the same animated canvas the desktop uses, so the visual continuity sells
  * the "you just woke this Mac up" moment.
  */
-export function LoginScreen({ onUnlock }: LoginScreenProps) {
+export function LoginScreen({ onOpening, onUnlock }: LoginScreenProps) {
   const { lang } = useSystem();
   const t = useT();
   const [closing, setClosing] = useState(false);
@@ -39,9 +39,15 @@ export function LoginScreen({ onUnlock }: LoginScreenProps) {
   function handleUnlock() {
     if (closing) return;
     setClosing(true);
-    // Match the CSS fade duration so the desktop becomes interactive cleanly.
-    setTimeout(onUnlock, 420);
+    onOpening();
   }
+
+  useEffect(() => {
+    if (!closing) return;
+    const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 120 : 400;
+    const timer = window.setTimeout(onUnlock, duration);
+    return () => window.clearTimeout(timer);
+  }, [closing, onUnlock]);
 
   // Any key (Esc, Enter, Space, letter) dismisses the lock. We listen on
   // window keydown rather than relying on focused inputs, because the visitor
@@ -76,6 +82,7 @@ export function LoginScreen({ onUnlock }: LoginScreenProps) {
   return (
     <div
       className="login-layer fixed inset-0 overflow-hidden"
+      data-opening={closing}
       // Any click anywhere on the screen also dismisses the lock — buttons
       // bubble up to here, but they call handleUnlock themselves, so the
       // guard inside handleUnlock prevents double-firing.
@@ -91,9 +98,6 @@ export function LoginScreen({ onUnlock }: LoginScreenProps) {
         cursor: "pointer",
       }}
     >
-      {/* Same animated wallpaper as the desktop — visual continuity */}
-      <Wallpaper />
-
       {/* Subtle dim overlay so the foreground content reads clearly on bright palettes */}
       <div
         className="absolute inset-0"

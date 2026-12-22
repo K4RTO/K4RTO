@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT, useSystem } from "@/contexts/SystemContext";
 import { dispatchAppMenuAction } from "@/lib/menubar/appMenu";
 
@@ -264,6 +264,28 @@ function BatteryIcon() {
 // Control Center panel here; we show a compact read-only status card in the
 // same glass style as the dropdown menus. Closes on outside mousedown, same
 // pattern as DropdownMenu.
+function usePanelPosition(align: "left" | "right") {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const panel = ref.current!;
+    const anchor = panel.parentElement!;
+    const bar = anchor.parentElement!;
+    function place() {
+      const rect = anchor.getBoundingClientRect();
+      const x = align === "left" ? rect.left : rect.right - panel.offsetWidth;
+      panel.style.left = Math.max(12, Math.min(x, innerWidth - panel.offsetWidth - 12)) + "px";
+    }
+    place();
+    bar.addEventListener("scroll", place);
+    window.addEventListener("resize", place);
+    return () => {
+      bar.removeEventListener("scroll", place);
+      window.removeEventListener("resize", place);
+    };
+  }, [align]);
+  return ref;
+}
+
 function StatusPopover({
   title,
   rows,
@@ -273,7 +295,7 @@ function StatusPopover({
   rows: { label: string; detail?: string }[];
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = usePanelPosition("right");
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -289,7 +311,7 @@ function StatusPopover({
   return (
     <div
       ref={ref}
-      className="glass-surface glass-radius-popover absolute top-full right-0 mt-0.5 min-w-[220px] py-2 px-3 z-[10000]"
+      className="system-popover fixed top-8 min-w-[220px] py-3 px-4 z-[10000]"
     >
       <div className="text-[13px] font-semibold text-white/90 pb-1.5">{title}</div>
       {rows.map((row) => (
@@ -318,7 +340,7 @@ function DropdownMenu({
   items: MenuItem[];
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = usePanelPosition("left");
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -336,10 +358,7 @@ function DropdownMenu({
   return (
     <div
       ref={ref}
-      // py-1.5 (was py-1) and min-w-[240px] (was 220) so item rows have a tiny
-      // bit more breathing room top/bottom and the longest label + shortcut
-      // pair doesn't crowd the dropdown's right edge.
-      className="glass-surface glass-radius-popover absolute top-full left-0 mt-0.5 min-w-[240px] py-1.5 z-[10000]"
+      className="system-popover menu-list fixed top-8 min-w-[252px] z-[10000]"
     >
       {items.map((item, i) =>
         item.separator ? (
@@ -351,15 +370,7 @@ function DropdownMenu({
         ) : (
           <button
             key={item.label + i}
-            // px-5 (was px-4) for ~20px of horizontal padding inside each row.
-            // py-1 (was py-0.5) so rows are slightly taller and the hover
-            // highlight feels less cramped against the row above/below.
-            className="w-full flex items-center justify-between px-5 py-1 text-[13px] text-white/85 text-left hover:bg-[#0058d0] hover:text-white rounded-[4px] mx-1"
-            style={{
-              width: "calc(100% - 8px)",
-              opacity: item.disabled ? 0.4 : 1,
-              pointerEvents: item.disabled ? "none" : "auto",
-            }}
+            disabled={item.disabled}
             onClick={() => { item.action?.(); onClose(); }}
           >
             <span>{item.label}</span>
@@ -430,6 +441,17 @@ export function MenuBar({
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
   // Which status popover (Wi-Fi / battery) is showing, if any.
   const [statusPanel, setStatusPanel] = useState<null | "wifi" | "battery">(null);
+  useEffect(() => {
+    if (!openMenu && !statusPanel) return;
+    function dismiss(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setOpenMenu(null);
+        setStatusPanel(null);
+      }
+    }
+    document.addEventListener("keydown", dismiss);
+    return () => document.removeEventListener("keydown", dismiss);
+  }, [openMenu, statusPanel]);
 
   // Resolve localized app name from appId, fall back to prop
   const localizedAppName = activeAppId && APP_NAME_KEYS[activeAppId]
@@ -624,11 +646,7 @@ export function MenuBar({
 
   return (
     <header
-      className="glass-surface glass-thin fixed top-0 left-0 right-0 h-7 z-[9999] flex items-center justify-between px-5"
-      style={{
-        borderRadius: 0,
-        borderBottom: "1px solid rgba(255,255,255,0.12)",
-      }}
+      className="system-bar fixed top-0 left-0 right-0 h-7 z-[9999] flex items-center justify-between"
     >
       <div className="flex items-center">
         {/* Apple menu */}
@@ -637,6 +655,8 @@ export function MenuBar({
             className="flex items-center justify-center h-7 rounded hover:bg-white/10 text-white"
             style={{ width: 36, minWidth: 36 }}
             onClick={() => handleMenuClick("apple")}
+            aria-label="Apple"
+            aria-expanded={openMenu === "apple"}
             onMouseEnter={() => handleMenuHover("apple")}
           >
             <AppleLogo />
@@ -652,6 +672,7 @@ export function MenuBar({
             className="text-[13px] font-semibold text-white/85 rounded hover:bg-white/10 h-7 flex items-center"
             style={{ paddingLeft: 8, paddingRight: 8 }}
             onClick={() => handleMenuClick("app")}
+            aria-expanded={openMenu === "app"}
             onMouseEnter={() => handleMenuHover("app")}
           >
             {localizedAppName}
@@ -679,6 +700,7 @@ export function MenuBar({
               className="text-[13px] text-white/85 rounded hover:bg-white/10 h-7 flex items-center"
               style={{ paddingLeft: 8, paddingRight: 8 }}
               onClick={() => handleMenuClick(key)}
+              aria-expanded={openMenu === key}
               onMouseEnter={() => handleMenuHover(key)}
             >
               {label}

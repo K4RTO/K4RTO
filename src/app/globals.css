@@ -176,11 +176,6 @@
       saturate(var(--glass-saturate))
       contrast(var(--glass-contrast))
       brightness(var(--glass-brightness));
-    -webkit-backdrop-filter:
-      blur(var(--glass-regular-blur))
-      saturate(var(--glass-saturate))
-      contrast(var(--glass-contrast))
-      brightness(var(--glass-brightness));
     border: 0.5px solid var(--glass-border);
     box-shadow:
       inset 0 0.5px 0 var(--glass-highlight-top),
@@ -237,11 +232,6 @@
       saturate(var(--glass-saturate))
       contrast(var(--glass-contrast))
       brightness(var(--glass-brightness));
-    -webkit-backdrop-filter:
-      blur(var(--glass-thin-blur))
-      saturate(var(--glass-saturate))
-      contrast(var(--glass-contrast))
-      brightness(var(--glass-brightness));
   }
 
   .glass-surface.glass-thick {
@@ -249,11 +239,6 @@
       linear-gradient(145deg, rgba(255, 255, 255, 0.05), transparent 34%, rgba(0, 0, 0, 0.16)),
       color-mix(in srgb, var(--wallpaper-tint) 5%, var(--glass-thick-bg));
     backdrop-filter:
-      blur(var(--glass-thick-blur))
-      saturate(var(--glass-saturate))
-      contrast(var(--glass-contrast))
-      brightness(var(--glass-brightness));
-    -webkit-backdrop-filter:
       blur(var(--glass-thick-blur))
       saturate(var(--glass-saturate))
       contrast(var(--glass-contrast))
@@ -320,7 +305,6 @@
       normal,
       normal;
     backdrop-filter: blur(34px) saturate(180%) contrast(1.08) brightness(0.88);
-    -webkit-backdrop-filter: blur(34px) saturate(180%) contrast(1.08) brightness(0.88);
     border: 0.5px solid rgba(255, 255, 255, 0.15);
     isolation: isolate;
   }
@@ -360,7 +344,6 @@
       normal,
       normal;
     backdrop-filter: blur(24px) saturate(165%) contrast(1.08) brightness(0.90);
-    -webkit-backdrop-filter: blur(24px) saturate(165%) contrast(1.08) brightness(0.90);
     box-shadow:
       inset 0 0.5px 0 rgba(255, 255, 255, 0.20),
       inset 0 -1px 0 rgba(255, 255, 255, 0.065);
@@ -383,7 +366,6 @@
       normal,
       normal;
     backdrop-filter: blur(28px) saturate(165%) contrast(1.08) brightness(0.90);
-    -webkit-backdrop-filter: blur(28px) saturate(165%) contrast(1.08) brightness(0.90);
     box-shadow:
       inset 1px 0 0 rgba(255, 255, 255, 0.065),
       inset -1px 0 0 rgba(255, 255, 255, 0.075);
@@ -404,7 +386,6 @@
       soft-light,
       normal;
     backdrop-filter: blur(18px) saturate(145%) brightness(0.92);
-    -webkit-backdrop-filter: blur(18px) saturate(145%) brightness(0.92);
   }
 }
 
@@ -442,11 +423,8 @@
    Base Reset
    ════════════════════════════════════════════════════════════════════════ */
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
+/* Tailwind preflight resets spacing in the base layer. Keeping a second
+   unlayered reset here would override every padding and margin utility. */
 
 html, body {
   width: 100%;
@@ -663,7 +641,7 @@ html, body {
   to { scale: 1; filter: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .wp-stage[data-palette="monterey-dark"]:not([data-simple]):has(~ .login-layer[style*="opacity: 0"]) .tide {
+  .wp-stage[data-palette="monterey-dark"]:not([data-simple]):has(~ .login-layer[data-opening="true"]) .tide {
     animation: desktop-focus 410ms ease-out;
   }
 }
@@ -688,6 +666,27 @@ html, body {
   from { transform: translate(-3%, 3%) rotate(-8deg); }
   to { transform: translate(4%, -4%) rotate(9deg) scale(1.07); }
 }
+.boot-mark { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .boot-mark {
+    display: grid;
+    place-items: center;
+    position: fixed;
+    inset: 0;
+    z-index: 100002;
+    pointer-events: none;
+    background: #070918;
+    color: white;
+    font-size: 28px;
+    font-weight: 600;
+    letter-spacing: .08em;
+    animation: boot-fade 320ms ease-out forwards;
+  }
+}
+@keyframes boot-fade {
+  0%, 23% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}
 .login-enter {
   margin-top: 24px;
   padding: 0 32px;
@@ -706,11 +705,10 @@ html, body {
 .login-enter:hover { background-color: #141c4999; transform: scale(1.04); }
 .login-enter:active { transform: scale(.96); }
 .desktop-dock.glass-surface {
-  padding: 6px 14px 0;
+  padding: 12px 20px 0;
   border-radius: 26px;
   background: linear-gradient(165deg,#ffffff38,transparent 40%,#ffffff12), #1e244951;
   backdrop-filter: blur(28px) saturate(165%);
-  -webkit-backdrop-filter: blur(28px) saturate(165%);
   box-shadow: inset 0 1px 1px #ffffff95, inset 0 -1px 2px #ffffff40, 0 12px 32px #02062050;
 }
 .dock-art {
@@ -735,8 +733,119 @@ html, body {
 }
 [data-dock-item]:active .dock-art { scale: .89; }
 [data-dock-item]:focus-visible { outline: 2px solid white; border-radius: 15px; }
-.window-glass-frame > .glass-surface:first-child {
-  background-image: linear-gradient(165deg, #ffffff14, transparent 48%, #ffffff06);
+.window-glass-frame {
+  background: linear-gradient(130deg, #ffffff0d, transparent 38%), #10142c69;
+  backdrop-filter: blur(25px) saturate(145%) brightness(.81);
+  border-color: #ffffff36;
+  box-shadow: 0 10px 30px #02041938;
+  transition: box-shadow 220ms ease, border-color 220ms ease;
+}
+.window-glass-frame[data-front="true"] {
+  border-color: #ffffff65;
+  box-shadow: 0 28px 68px -12px #03041c8a, 0 5px 16px #01052640;
+}
+.window-cap {
+  background: linear-gradient(175deg, #ffffff20, #ffffff03 68%), #10173322;
+  box-shadow: inset 0 1px #ffffff47, inset 0 -1px #ffffff14;
+  color: #fffffff2;
+  text-shadow: 0 1px 3px #0e143b88;
+}
+.window-glass-frame[data-front="false"] .window-cap { color: #ffffffb8; }
+.traffic-lights button {
+  position: relative;
+  background-image: linear-gradient(#ffffff32, transparent 54%, #00000012);
+  box-shadow: inset 0 1px 1px #ffffff73, inset 0 -1px 1px #0003, 0 0 0 .5px #05092166;
+  transition: scale 140ms ease, filter 140ms ease;
+}
+.traffic-lights button::before { content: ""; position: absolute; inset: -4px; }
+.traffic-lights button:active { scale: .88; }
+.window-glass-frame[data-front="false"] .traffic-lights:not(:hover):not(:focus-within) button {
+  filter: grayscale(1);
+  opacity: .65;
+}
+.system-bar {
+  padding-inline: clamp(10px, 1.4vw, 24px);
+  color: white;
+  text-shadow: 0 1px 3px #060c3170;
+}
+.system-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(#ffffff12, transparent), #0b102f52;
+  backdrop-filter: blur(24px) saturate(155%);
+  box-shadow: inset 0 -1px #ffffff22;
+}
+.system-bar > div {
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+.system-bar > div > * { flex-shrink: 0; }
+.system-bar > div:last-child { max-width: 43%; }
+.system-bar .system-popover { white-space: normal; }
+.system-bar button:not(.menu-list button) {
+  border-radius: 12px;
+  color: white;
+  height: 23px;
+  transition: background-color 120ms ease;
+}
+.system-bar button[aria-expanded="true"] {
+  background-color: #ffffff30;
+  box-shadow: inset 0 1px #ffffff42, 0 1px 4px #10123522;
+}
+.system-popover {
+  color: white;
+  background: linear-gradient(125deg, #ffffff18, transparent 52%), #1016308a;
+  backdrop-filter: blur(32px) saturate(155%) brightness(.76);
+  border: 1px solid #ffffff48;
+  border-radius: 17px;
+  box-shadow: inset 0 1px #ffffff30, inset 0 -1px #ffffff10, 0 16px 44px #00042d45, 0 2px 6px #02042026;
+  transform-origin: top center;
+  max-width: calc(100vw - 24px);
+}
+.menu-list {
+  padding: 6px;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+}
+.menu-list > button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 30px;
+  padding: 4px 12px;
+  text-align: left;
+  font-size: 13px;
+  border-radius: 10px;
+}
+.menu-list > button:disabled { opacity: .5; }
+.menu-list > button:enabled:is(:hover,:focus-visible), .search-list > [data-selected="true"] {
+  background: linear-gradient(#ffffff1a,transparent), color-mix(in srgb, var(--accent, #0058d0) 80%, #062673);
+  box-shadow: inset 0 1px #ffffff3d, 0 2px 5px #06123524;
+}
+:is(.system-bar,.system-popover,.traffic-lights) button:focus-visible {
+  outline: 2px solid #bdeaff;
+  outline-offset: 1px;
+}
+.search-panel { border-radius: 24px; }
+.search-panel:focus-within { border-color: #ffffff85; }
+.search-list { padding: 8px; }
+@media (max-width: 700px) {
+  .search-list { flex: 1; min-width: 0; }
+  .search-list ~ * { display: none; }
+}
+@keyframes surface-open {
+  from { opacity: 0; transform: translateY(-4px) scale(.975); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .system-popover { animation: surface-open 180ms cubic-bezier(.2,.75,.25,1); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .system-bar::before, .system-popover, .window-glass-frame { background: #202338; }
 }
 .desktop-dock[data-scroll] {
   max-width: calc(100vw - 24px);
