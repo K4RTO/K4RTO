@@ -218,11 +218,10 @@ export default function Music({ windowId }: AppComponentProps) {
             </div>
           </div>
 
-          <VibeVisualizer tint={tint} mode={vizMode} height={vizMode === "wave" ? 44 : 54} analyser={analyser} />
+          <VibeVisualizer tint={tint} mode={vizMode} height={36} analyser={analyser} />
           <span
             className="block text-center"
             style={{
-
               fontSize: 9,
               color: captureState === "live" ? "rgba(30,215,96,0.85)" : "rgba(255,255,255,0.7)",
               pointerEvents: "none",

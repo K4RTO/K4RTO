@@ -435,10 +435,12 @@ export default function Tetris(_props: AppComponentProps) {
 
       {/* Side panel: score / level / next / hint */}
       <div className="flex flex-col gap-2 overflow-y-auto" style={{ minWidth: 130, flex: 1 }}>
-        <SidePill label={t("tetris.score")} value={score} />
-        <SidePill label={t("tetris.best")}  value={best} />
-        <SidePill label={t("tetris.level")} value={level} />
-        <SidePill label={t("tetris.lines")} value={lines} />
+        <div className="grid grid-cols-2 gap-1.5">
+          <SidePill label={t("tetris.score")} value={score} />
+          <SidePill label={t("tetris.best")} value={best} />
+          <SidePill label={t("tetris.level")} value={level} />
+          <SidePill label={t("tetris.lines")} value={lines} />
+        </div>
 
         {/* Next preview — only renders if we have at least one queued. */}
         {nextQueue.length > 0 && (
@@ -494,11 +496,11 @@ export default function Tetris(_props: AppComponentProps) {
 
 function SidePill({ label, value }: { label: string; value: number }) {
   return (
-    <div style={{ background: "#15152a", border: "1px solid rgba(255,255,255,0.10)", borderRadius: 8, padding: "8px 12px" }}>
+    <div style={{ background: "#15152a", border: "1px solid rgba(255,255,255,0.10)", borderRadius: 8, padding: "7px 5px", textAlign: "center", overflowWrap: "anywhere" }}>
       <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", color: "rgba(230,237,243,0.45)" }}>
         {label.toUpperCase()}
       </div>
-      <div style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.1 }}>{value}</div>
+      <div style={{ fontSize: value > 9999 ? 12 : 16, fontWeight: 800, lineHeight: 1.25 }}>{value}</div>
     </div>
   );
 }
@@ -506,13 +508,13 @@ function SidePill({ label, value }: { label: string; value: number }) {
 function NextPreview({ type }: { type: TetrominoKey }) {
   const { shape, color } = TETROMINOES[type];
   return (
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${shape.length}, 1fr)`, gap: 1 }}>
+    <div style={{ display: "grid", gridTemplateColumns: `repeat(${shape.length}, 1fr)`, gap: 2, maxWidth: 88, marginInline: "auto" }}>
       {shape.flat().map((v, i) => (
         <div
           key={i}
           style={{
             aspectRatio: "1 / 1",
-            background: v ? color : "transparent",
+            background: v ? `linear-gradient(145deg,#fff6,transparent 50%,#08032055),${color}` : "transparent",
             borderRadius: 2,
             boxShadow: v ? "inset 0 0 0 1px rgba(255,255,255,0.18)" : undefined,
           }}
