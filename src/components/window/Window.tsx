@@ -306,7 +306,7 @@ export function Window({
   // Compose animation state.
   //
   //   isMinimizing → use `genie-minimize` keyframe (curved skew → Dock)
-  //   isNew        → use `spring-pop` keyframe (bouncy scale-in)
+  //   isNew        → use the short window opening spring
   //   isClosing    → inline transform/opacity transition (snappy fade-out)
   //   otherwise    → no animation, no inline transform
   //
@@ -325,7 +325,7 @@ export function Window({
     animOpacity = 0;
     animTransition = "transform 0.18s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.18s ease";
   } else if (isNew) {
-    animAnimation = "spring-pop var(--spring-duration-medium) var(--spring-bouncy) both";
+    animAnimation = "window-open 310ms cubic-bezier(.2,.72,.24,1) both";
   }
 
   return (

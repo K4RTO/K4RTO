@@ -140,6 +140,7 @@ export function Wallpaper() {
   return (
     <div
       className="wp-stage absolute inset-0 overflow-hidden"
+      data-palette={wallpaper}
       style={{ background: palette.base }}
       aria-hidden
     >
@@ -172,6 +173,9 @@ export function Wallpaper() {
           }}
         />
       ))}
+      {wallpaper === DEFAULT_PALETTE_KEY && (
+        <div className="tide"><div /></div>
+      )}
       {/* Subtle vignette — pulls focus to center and adds depth without */}
       {/* darkening the whole frame. Sits above blobs so the corners feel cooler. */}
       <div

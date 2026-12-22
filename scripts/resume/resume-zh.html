@@ -1,78 +1,76 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8" />
+<meta charset="utf-8">
 <title>严晗 — 简历</title>
-<link rel="stylesheet" href="resume.css" />
+<link rel="stylesheet" href="resume.css">
+<style>
+.r-work-body { line-height: 1.5; }
+.r-work-body li { margin-top: 6pt; }
+.r-project:not(:first-child) li { margin-top: 9pt; }
+
+</style>
 </head>
 <body>
-
 <div class="r-name">严晗</div>
-<div class="r-contact">邮箱: k4rtol@163.com&nbsp;|&nbsp;<a class="r-link" href="https://k4rto.com/">https://k4rto.com/</a></div>
-
-<!-- ── 教育背景 ─────────────────────────────────────────────────────── -->
+<div class="r-contact"><a href="mailto:k4rtol@163.com">k4rtol@163.com</a> | +86 180 1923 9175 | <a href="https://k4rto.com/">https://k4rto.com/</a></div>
 <div class="r-section">教育背景</div>
-
-<div class="r-subsection">
-  <span class="r-date">2023.02 - 2024.11</span>
-  澳大利亚国立大学(ANU)硕士 &nbsp;<span class="r-meta">QS 34 — Master of Computing &nbsp;·&nbsp; 机器学习专业</span>
-</div>
-<div class="r-courses">专业课程: 计算机视觉, 计算机图形, 游戏开发, (统计)机器学习, 高级算法, SQL 数据库等.</div>
-
-<div class="r-subsection">
-  东华大学 211 本科 &nbsp;<span class="r-meta">— 功能材料</span>
-</div>
-
-<!-- ── 实习与工作经历 ────────────────────────────────────────────── -->
+<div class="r-subsection"><span class="r-date">2023.02 – 2024.11</span>澳大利亚国立大学(ANU)硕士  QS 34 — Master of Computing · 机器学习专业</div>
+<div class="r-courses">专业课程: 计算机视觉、计算机图形、游戏开发、(统计)机器学习、高级算法、SQL 数据库等。</div>
+<div class="r-subsection">东华大学 211 本科  — 功能材料</div>
 <div class="r-section">实习与工作经历</div>
-
-<!-- 海晨股份 — 现职, 2 个核心项目作为子条目. .r-job 包装防止跨页拆分. -->
-<div class="r-job">
-  <div class="r-work-header">
-    <span>海晨股份 ｜ 机器学习 / AI 研究员</span>
-    <span class="r-date">2025.04 - 至今</span>
+<div class="r-work-header"><span>海晨股份 ｜ 机器学习 / AI 研究员</span><span>2025.04 – 至今</span></div>
+<div class="r-work-body">
+  <div class="r-project">
+    <div class="r-project-title">AURA — 海晨集团多智能体协作平台与 Echinos 编程助手</div>
+    <ul class="r-bullets">
+      <li><b>平台架构</b>　以 SvelteKit 和 SvelteFlow 构建交互界面与蓝图编辑器。后端按 FastAPI 路由、编排调度、Agent 运行时与数据访问分层，使用 SQLAlchemy 和 PostgreSQL 持久化业务数据。</li>
+      <li><b>Agent 执行循环</b>　将模型决策、工具调用、执行结果与终止判断串联为多轮循环。任务信息不足时向用户澄清，补充信息后从已有记录恢复，按步数和时间预算控制工具调用。</li>
+      <li><b>多智能体编排（Multi-Agent）</b>　将部门 SOP 建模为 DAG，按依赖关系、优先级和并发上限调度节点。独立分支并行执行，上游输出作为下游输入，分支结果汇总后同步到任务面板。</li>
+      <li><b>子任务调度与预算</b>　支持主 Agent 向多个子 Agent 并行派发任务，限制子任务可用工具。派发前从共享预算预留 Token，完成后按实耗结算，用量缺失时保留预占额度，避免重复分配。</li>
+      <li><b>Skills 技能体系</b>　通过技能注册中心加载文件模板和数据库配置，将工作流指令与工具白名单绑定。支持组合多个技能、按顺序注入指令和管理提示词版本，复用会议纪要、文档处理等流程。</li>
+      <li><b>MCP 工具接入</b>　自动发现外部 MCP 服务提供的工具，统一封装内置和外部工具的名称、参数结构与调用接口。按技能筛选可用工具，减少无关工具对模型决策的干扰。</li>
+      <li><b>RAG 知识检索</b>　按成员权限筛选可访问文档，将 BM25 关键词检索与向量召回结果加权融合，对候选片段重排并关联原文引用，兼顾专业术语匹配与语义问答。</li>
+      <li><b>模型路由与数据权限</b>　按文档敏感级别判断能否调用外部模型。受限请求可按配置切换至内网模型或直接拒绝，路由策略支持识别 vLLM 等内部服务。</li>
+      <li><b>会话与长期记忆</b>　后台生成会话摘要目录，规划器按需回读当前对话的原文片段，结合历史压缩控制上下文长度。接入 Mem0，按账号检索、更新和删除跨会话记忆。</li>
+      <li><b>Echinos 编程助手（Coding Agent）</b>　按 TypeScript 模块拆分 Agent 调度、工作区工具与会话存储，支持 JSONL 和 SQLite 持久化，重开会话时恢复开发上下文。</li>
+      <li><b>开发工作流</b>　在 Echinos CLI 中通过项目目录发现 SKILL.md，加载仓库专属开发规范。结合文件搜索、差异编辑和 Bash 或 PowerShell 执行工具，支持从定位代码到测试验证的开发流程。</li>
+      <li><b>项目协作与办公自动化</b>　围绕项目频道管理成员角色、会议纪要与工作邮件。接入 IMAP 收信、SMTP 发信和附件归档，项目归档后暂停邮件处理与自动化任务。</li>
+      <li><b>异步交付与故障恢复</b>　将 Word、PDF、Excel 和图表生成拆分为后台任务，关联原会话和消息。支持取消、重试与进度恢复，连接中断后根据服务端记录核对完成状态。</li>
+      <li><b>运行追踪</b>　通过 Socket.IO 和 Redis 同步执行事件，使用 MLflow 记录蓝图运行、节点耗时、模型调用与产物，按执行记录定位失败步骤。</li>
+    </ul>
   </div>
-  <div class="r-work-body">
-    <div class="r-project" style="margin-top:4pt;">
-      <div class="r-project-title">智能识别中枢 — <b>联想集团</b>海关报关自动识别系统</div>
-      <ul class="r-bullets">
-        <li><b>端到端 OCR 流水线:</b> 视觉语言模型整页 OCR + LLM 字段合并主路径, 本地 CV 模型兜底, 保障 API 故障时业务连续.</li>
-        <li><b>多 GPU 推理集群:</b> 实时调度 + GPU 利用率/告警监测, 支持多文档批量并发处理.</li>
-        <li><b>全链路 MLOps:</b> 实验追踪 + 人工复核闭环 + 持续微调, 模型每次迭代都可追溯.</li>
-        <li><b>技术栈:</b> Python · FastAPI · vLLM · Redis · PostgreSQL · MLflow · SvelteKit.</li>
-      </ul>
-    </div>
-    <div class="r-project" style="margin-top:6pt;">
-      <div class="r-project-title">AURA — <b>企业级</b>多智能体协作平台</div>
-      <ul class="r-bullets">
-        <li><b>蓝图编排引擎:</b> 可视化 DAG 编辑器, 把业务 SOP 画成可复用的智能体工作流, 支持并行分发、限速、版本快照与回放.</li>
-        <li><b>RAG 知识库 + 自部署:</b> 企业私有数据本地化, 检索增强问答 + 文档归档, 数据不出企业边界.</li>
-        <li><b>微调与后训练:</b> 内置训练流水线, 让业务专属模型在企业内部沉淀和持续演进.</li>
-        <li><b>实时协作内核:</b> WebSocket + CRDT 协同编辑, 支撑多人同屏多 Agent 并行任务.</li>
-        <li><b>技术栈:</b> Python · FastAPI · SQLAlchemy 2.0 · PostgreSQL · SvelteKit 5 · MLflow.</li>
-      </ul>
-    </div>
+  <div class="r-project page-break">
+    <div class="r-project-title">通富微电（AMD 封测厂）— AURA 企业级客户版与 Echinos 编程助手</div>
+    <ul class="r-bullets">
+      <li><b>企业版架构与部署</b>　面向封测厂内网，按版本清单管理 AURA Web、Echinos 独立客户端与站点配置。在全新 Windows 10 环境试装，验证无人登录时 Web 与 PostgreSQL 自动启动。</li>
+      <li><b>节点接入与任务调度</b>　通过网关完成节点配对、注册和心跳检测。Web 端创建任务，Echinos 在授权工作区执行并回传结果，服务端记录派发确认和运行事件，支持取消、重试与恢复。</li>
+      <li><b>并发与重复提交</b>　创建任务时锁定所属会话并校验请求幂等键，客户端重试时复用已有任务。回传结果前核对节点和任务租约，避免过期执行结果写入当前任务。</li>
+      <li><b>模型接入与额度治理</b>　适配内网模型接口，按账号设置月度 Token 额度。调用前预留输入和输出额度，返回后按实际用量结算，验证余额不足时的拦截与员工端用量明细。</li>
+      <li><b>Echinos 编程助手</b>　适配 Windows 客户端的站点登录与编码模型接入，区分管理员配置和员工使用权限。在内网试装环境分别验证 Web 与客户端登录、编码请求和模型响应。</li>
+      <li><b>企业知识与数据权限</b>　按文档提交、复核、敏感度标记与归档管理企业知识。按账号和会话校验交付文件的访问权限，验证未登录用户和其他员工账号均无法下载。</li>
+      <li><b>跨端 Office 协作</b>　验证在原会话中定点修改 6 页演示文稿，逐页比对 PDF，确认仅第 4 页变化。再由 Echinos 加粗 9 处表头并保留图表数据，原账号取回可编辑 PPTX 和配套 PDF。</li>
+    </ul>
+  </div>
+  <div class="r-project">
+    <div class="r-project-title">智能识别中枢 — 联想集团海关报关智能识别与报文处理系统</div>
+    <ul class="r-bullets">
+      <li><b>多模态单据解析</b>　统一处理供应商提交的 PDF、扫描件和 Excel 表格。通过 VLM 识别发票与装箱单的版面和表格结构，使用 LLM 关联跨页明细，提取料号、数量、箱号和净重等申报字段。</li>
+      <li><b>跨单据核验</b>　以发票为准逐项核对装箱单中的料号和数量，识别漏项和重复明细。同一料号分装多箱时，按各箱件数分摊净重，再将各箱净重之和与装箱单总净重核对。</li>
+      <li><b>多 Agent 协同复核</b>　由 Preflight Agent 检查报文完整性，两个 Echinos Agent 分别负责净重补全和独立盲评。仅当报文明细与装箱单原件唯一匹配且通过校验时，才回填缺失的净重。</li>
+      <li><b>多 GPU 推理调度</b>　通过 vLLM 部署本地模型，支持多单并发推理、GPU 利用率监控与故障切换。</li>
+      <li><b>报文交付与追溯</b>　向 CSP 回传 ASN 报文，按订单和版本关联原始单据、修订记录与回调结果。</li>
+    </ul>
+  </div>
+  <div class="r-project">
+    <div class="r-project-title">TMS Intelligent Planning Engine — 国际物流智能装柜规划系统</div>
+    <ul class="r-bullets">
+      <li><b>多源数据接入</b>　从 Excel、企业数据库及 TMS/WMS 获取库存、HU/BOL、GI 日期、运输方式与历史装柜数据，完成字段映射、清洗去重、状态校验和可发运性分析。</li>
+      <li><b>业务规则引擎</b>　使用 DeepSeek 将 Word、Excel 和业务系统中的自然语言运输规则转为结构化规则，由确定性引擎执行禁混装、同组装运、承运商限制、区域分类和 BOL 原子性等约束。</li>
+      <li><b>组合优化与三维装箱</b>　采用遗传算法和多目标字典序适应度搜索 BOL 顺序，优先保障早期 GI 发运。对 HU 进行旋转试放，校验边界、重叠、载重和底部支撑，生成 20GP、40GP、40HQ 装柜方案。</li>
+      <li><b>可视化与系统集成</b>　通过滚动窗口和尾柜延期机制重组后续库存，用 Three.js 展示 HU 坐标、利用率与规则告警。对接 TMS/WMS，实现任务获取、结果回写、执行跟踪与装载对账。</li>
+    </ul>
   </div>
 </div>
-
-<!-- ANU 在校期间的 industry capstone (Techlauncher), 人体跌落项目作为子条目. -->
-<div class="r-job">
-  <div class="r-work-header">
-    <span>ANU Techlauncher 在校项目 ｜ 视觉算法 + 项目管理 (PM)</span>
-    <span class="r-date">2024.02 - 2024.11</span>
-  </div>
-  <div class="r-work-body">
-    <div class="r-project" style="margin-top:4pt;">
-      <div class="r-project-title">人体跌落姿态检测与声音预警系统 (Python) — 与西澳公司合作项目</div>
-      <ul class="r-bullets">
-        <li><b>视觉算法开发:</b> 通过定制 YOLOv7 模型实现人体关键点的实时检测和姿态分析, 优化算法结构, 精准识别跌倒状态.</li>
-        <li><b>项目管理 (PM):</b> 负责项目整体规划与模块分工, 利用 Jira 实现团队任务跟踪和进度管理, 确保开发过程高效透明.</li>
-      </ul>
-      <div class="r-highlight"><b>项目亮点:</b> 本项目受邀在澳大利亚国立大学 <b>Techlauncher</b> 活动中展示.</div>
-      <div class="r-highlight"><b>项目详情:</b> <a class="r-link" href="https://k4rto.com/">CAM_FALL Project</a></div>
-    </div>
-  </div>
-</div>
-
 </body>
 </html>

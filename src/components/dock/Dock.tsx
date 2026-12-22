@@ -19,7 +19,8 @@ function useDockMagnification(baseSize: number, maxSize: number, range: number) 
 
   const onMouseMove = useCallback(
     (e: React.MouseEvent) => {
-      if (!dockRef.current) return;
+      if (!dockRef.current || dockRef.current.hasAttribute("data-scroll") ||
+          window.matchMedia("(prefers-reduced-motion: reduce), (hover: none)").matches) return;
       const items = dockRef.current.querySelectorAll("[data-dock-item]");
       const newScales: number[] = [];
       items.forEach((item) => {
@@ -65,7 +66,7 @@ const DOT_AREA = 14;
 function DockItem({ name, icon, svgIcon, isRunning, onClick, onContextMenu, scale = 1, baseSize }: DockItemProps) {
   const [showTooltip, setShowTooltip] = useState(false);
   const size = baseSize * scale;
-  const tr = scale === 1 ? "width 0.2s ease" : "none";
+  const tr = "width 115ms ease-out, height 115ms ease-out";
   // Icon render size, used for BOTH the next/image props and the inline style.
   // Keeping them identical (and integer) avoids Next's "width or height
   // modified, but not the other" warning that fires when the CSS size drifts
@@ -80,7 +81,11 @@ function DockItem({ name, icon, svgIcon, isRunning, onClick, onContextMenu, scal
       aria-label={name}
       className="relative flex-shrink-0 cursor-pointer"
       style={{ width: size, height: baseSize + DOT_AREA, transition: tr }}
-      onMouseEnter={() => setShowTooltip(true)}
+      onMouseEnter={(event) => {
+        const scrolling = !!event.currentTarget.closest("[data-scroll]");
+        event.currentTarget.title = scrolling ? name : "";
+        setShowTooltip(!scrolling);
+      }}
       onMouseLeave={() => setShowTooltip(false)}
       onClick={onClick}
       onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick?.(); } }}
@@ -874,7 +879,8 @@ export function Dock({
 
   const getDockItemDef = (appId: string) => dockAppItems.find((item) => item.appId === appId);
 
-  const getScale = (index: number) => (scales.length > 0 ? scales[index] ?? 1 : 1);
+  const [scrolling, setScrolling] = useState(false);
+  const getScale = (index: number) => scrolling ? 1 : scales[index] ?? 1;
 
   const openContextMenu = useCallback(
     (appId: string, x: number, y: number) => {
@@ -928,12 +934,26 @@ export function Dock({
   const missionControlSlot = onShowMissionControl ? 1 : 0;
   const systemSlots = launchpadSlot + missionControlSlot;
   const totalPermanentItems = dockAppItems.length + systemSlots + folderItemDefs.length;
+  // Reserve gaps, separators, side gutters and the area under the cosine bump.
+  const requiredWidth = (totalPermanentItems + minimizedWindows.length) * (BASE_SIZE + 4)
+    + 90 + Math.ceil(4 * MAG_RANGE / (Math.PI * BASE_SIZE)) * (MAX_SIZE - BASE_SIZE);
+  useEffect(() => {
+    const media = window.matchMedia(`(max-width: ${requiredWidth}px)`);
+    const sync = () => {
+      setScrolling(media.matches);
+      onMouseLeave();
+    };
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, [requiredWidth, onMouseLeave]);
 
   return (
     <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[9998]">
       <div
         ref={dockRef}
-        className="glass-surface glass-radius-panel flex items-end gap-1 px-4 pb-2 pt-3"
+        data-scroll={scrolling || undefined}
+        className="desktop-dock glass-surface glass-radius-panel flex items-end gap-1 px-4 pb-2 pt-3"
         onMouseMove={onMouseMove}
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
@@ -998,7 +1018,7 @@ export function Dock({
           if (item.nameKey === "dock.trash") {
             const hasItems = trashEntryCount > 0;
             return (
-              <div key={item.nameKey} style={{ position: "relative" }} data-dock-item>
+              <div key={item.nameKey} style={{ position: "relative" }}>
                 <DockItem
                   name={`${t(item.nameKey)}${hasItems ? ` (${trashEntryCount})` : ""}`}
                   icon={item.icon}

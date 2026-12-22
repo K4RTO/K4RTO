@@ -1,79 +1,75 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
+<meta charset="utf-8">
 <title>Han Yan — Resume</title>
-<link rel="stylesheet" href="resume.css" />
+<link rel="stylesheet" href="resume.css">
+<style>
+.r-work-body { line-height: 1.32; }
+.r-work-body li { margin-top: 4pt; }
+body { font-family: Arial, sans-serif; }
+</style>
 </head>
 <body>
-
 <div class="r-name">Han Yan</div>
-<div class="r-contact">Email: k4rtol@163.com&nbsp;|&nbsp;<a class="r-link" href="https://k4rto.com/">https://k4rto.com/</a></div>
-
-<!-- ── Education ────────────────────────────────────────────────────── -->
+<div class="r-contact"><a href="mailto:k4rtol@163.com">k4rtol@163.com</a> | +86 180 1923 9175 | <a href="https://k4rto.com/">https://k4rto.com/</a></div>
 <div class="r-section">Education</div>
-
-<div class="r-subsection">
-  <span class="r-date">2023.02 - 2024.11</span>
-  Australian National University (ANU) &nbsp;<span class="r-meta">QS #34 — Master of Computing &nbsp;·&nbsp; ML Specialization</span>
-</div>
-<div class="r-courses">Key courses: Computer Vision, Computer Graphics, Game Development, (Statistical) Machine Learning, Advanced Algorithms, SQL Databases.</div>
-
-<div class="r-subsection">
-  Donghua University (211) &nbsp;<span class="r-meta">— Bachelor of Functional Materials</span>
-</div>
-
-<!-- ── Internships & Work Experience ──────────────────────────────── -->
-<div class="r-section">Internships &amp; Work Experience</div>
-
-<!-- Hichains — current role, 2 core projects as sub-items. .r-job wrapper
-     keeps the whole block on one page. -->
-<div class="r-job">
-  <div class="r-work-header">
-    <span>Hichains ｜ ML / AI Researcher</span>
-    <span class="r-date">2025.04 - Present</span>
+<div class="r-subsection"><span class="r-date">2023.02 – 2024.11</span>Australian National University (QS #34) — Master of Computing, Machine Learning</div>
+<div class="r-courses">Coursework included computer vision, computer graphics, game development, statistical machine learning, advanced algorithms and SQL databases.</div>
+<div class="r-subsection">Donghua University (Project 211) — Bachelor’s degree in Functional Materials</div>
+<div class="r-section">Experience</div>
+<div class="r-work-header"><span>Hichains | Machine Learning / AI Researcher</span><span>2025.04 – Present</span></div>
+<div class="r-work-body">
+  <div class="r-project">
+    <div class="r-project-title">AURA — Hichains multi-agent platform and Echinos coding assistant</div>
+    <ul class="r-bullets">
+      <li><b>Platform architecture.</b> Built the interface and workflow editor with SvelteKit and SvelteFlow. Separated FastAPI routing, orchestration, agent execution and data access, using SQLAlchemy with PostgreSQL.</li>
+      <li><b>Agent execution.</b> Linked model decisions, tool calls and results in a loop with explicit stop conditions. Agents pause for clarification and resume from saved state within step and time limits.</li>
+      <li><b>Workflow scheduling.</b> Modeled departmental procedures as directed acyclic graphs. Scheduled nodes by dependency, priority and concurrency limits, ran independent branches in parallel and merged results on the task dashboard.</li>
+      <li><b>Delegation.</b> Enabled parallel subtasks with restricted tool access. Reserved tokens from a shared budget before dispatch and reconciled actual usage afterward, retaining reservations when usage data was missing.</li>
+      <li><b>Skills.</b> Built a registry for file templates and database configurations. Paired workflow instructions with approved tools and composed versioned prompts for meeting minutes and document processing.</li>
+      <li><b>MCP integration.</b> Discovered tools on external MCP servers and standardized names, argument schemas and calls across native and external tools. Filtered tools by skill to narrow the model’s choices.</li>
+      <li><b>Knowledge retrieval.</b> Restricted search to documents each member could access. Combined BM25 and vector scores, reranked passages and linked answers to their sources.</li>
+      <li><b>Model routing.</b> Used document sensitivity to control access to external models. Configurable policies route restricted requests to internal services such as vLLM or reject them.</li>
+      <li><b>Memory.</b> Indexed conversation summaries in the background so the planner could retrieve original passages on demand. Combined context compression with account-level memory retrieval, updates and deletion through Mem0.</li>
+      <li><b>Echinos.</b> Separated agent scheduling, workspace tools and session storage into TypeScript modules. Restored coding context from JSONL or SQLite when users reopened sessions.</li>
+      <li><b>Developer tools.</b> Added project-level SKILL.md discovery to the Echinos CLI. Combined file search, targeted patches and Bash or PowerShell commands so agents could locate code, edit it and run tests.</li>
+      <li><b>Project collaboration.</b> Managed roles, minutes and email in project channels. Integrated IMAP, SMTP and attachment archiving, with mail processing and automation paused when projects are archived.</li>
+      <li><b>Background jobs.</b> Linked Word, PDF, Excel and chart generation to the originating message. Supported cancellation and retries, and restored progress from server records after disconnects.</li>
+      <li><b>Observability.</b> Streamed events through Socket.IO and Redis. Traced workflow runs, node timings, model calls and artifacts in MLflow to identify failed steps.</li>
+    </ul>
   </div>
-  <div class="r-work-body">
-    <div class="r-project" style="margin-top:4pt;">
-      <div class="r-project-title">Smart OCR Hub — <b>Lenovo</b> Customs Declaration Auto-Recognition</div>
-      <ul class="r-bullets">
-        <li><b>End-to-end OCR pipeline:</b> Vision-Language Model primary path with LLM field merging; on-prem CV model as fallback for resilience when the upstream API is unreachable.</li>
-        <li><b>Multi-GPU inference cluster:</b> real-time scheduling + GPU utilisation / alert monitoring, supporting batch-concurrent multi-document processing.</li>
-        <li><b>End-to-end MLOps:</b> experiment tracking + human-review loop + continuous fine-tuning, giving every model iteration an audit trail.</li>
-        <li><b>Stack:</b> Python · FastAPI · vLLM · Redis · PostgreSQL · MLflow · SvelteKit.</li>
-      </ul>
-    </div>
-    <div class="r-project" style="margin-top:6pt;">
-      <div class="r-project-title">AURA — <b>Enterprise-grade</b> Multi-Agent Collaboration Platform</div>
-      <ul class="r-bullets">
-        <li><b>Blueprint orchestration engine:</b> visual DAG editor turns SOPs into reusable agent workflows with parallel dispatch, rate-limiting, version snapshots, and replay.</li>
-        <li><b>RAG + self-hosted private data:</b> retrieval-augmented Q&amp;A over a private knowledge base, deployed inside the customer's perimeter — data never leaves the org.</li>
-        <li><b>Fine-tuning &amp; post-training:</b> built-in training pipeline so business-specific models accrete and continuously evolve inside the organisation.</li>
-        <li><b>Real-time collaboration core:</b> WebSocket + CRDT collaborative editing, supporting multi-user multi-Agent parallel tasks on a single screen.</li>
-        <li><b>Stack:</b> Python · FastAPI · SQLAlchemy 2.0 · PostgreSQL · SvelteKit 5 · MLflow.</li>
-      </ul>
-    </div>
+  <div class="r-project page-break">
+    <div class="r-project-title">Tongfu Microelectronics — AURA and Echinos for an AMD chip assembly and test facility</div>
+    <ul class="r-bullets">
+      <li><b>On-premises deployment.</b> Versioned AURA Web, the Echinos client and site settings in a release manifest. Verified that the web service and PostgreSQL started before sign-in on a clean Windows 10 installation.</li>
+      <li><b>Remote execution.</b> Paired and registered nodes through a gateway with heartbeat checks. Tracked dispatch acknowledgments and events as Echinos ran jobs in authorized workspaces, with cancellation, retries and recovery.</li>
+      <li><b>Concurrency.</b> Locked sessions and checked idempotency keys to reuse jobs on retries. Validated node and task leases before accepting results to prevent stale writes.</li>
+      <li><b>Usage limits.</b> Integrated internal models with monthly per-account token quotas. Reserved input and output tokens, reconciled actual usage and tested insufficient-balance handling and employee usage reports.</li>
+      <li><b>Windows client.</b> Integrated site authentication and coding models with separate administrator and employee permissions. Tested sign-in and model responses across the web and desktop clients on the internal network.</li>
+      <li><b>Access control.</b> Managed document submission, review, sensitivity labels and archiving. Verified that account and session checks blocked anonymous users and other employees from downloading deliverables.</li>
+      <li><b>Office collaboration.</b> Compared PDF pages after a targeted edit to a six-slide deck and verified that only slide 4 changed. Used Echinos to bold nine table headers without altering chart data and retrieved the editable PPTX and PDF from the original account.</li>
+    </ul>
   </div>
-</div>
-
-<!-- ANU Techlauncher industry capstone, fall-detection project as sub-item. -->
-<div class="r-job">
-  <div class="r-work-header">
-    <span>ANU Techlauncher Capstone ｜ Vision Engineer + PM</span>
-    <span class="r-date">2024.02 - 2024.11</span>
+  <div class="r-project">
+    <div class="r-project-title">Lenovo — Customs document processing and advance shipping notices</div>
+    <ul class="r-bullets">
+      <li><b>Document extraction.</b> Processed supplier PDFs, scans and Excel files. Used vision-language models to parse invoices and packing lists, then linked rows across pages with an LLM to extract part numbers, quantities, carton IDs and net weights.</li>
+      <li><b>Reconciliation.</b> Checked packing lists against invoices for missing or duplicate items. Allocated net weight across cartons by unit count and reconciled the sum with the packing list total.</li>
+      <li><b>Agent review.</b> Used a preflight agent to check message completeness and separate Echinos agents for weight completion and blind review. Filled gaps only after a unique match to the original packing list passed validation.</li>
+      <li><b>Inference.</b> Deployed models with vLLM across multiple GPUs for concurrent orders, utilization monitoring and failover.</li>
+      <li><b>Traceability.</b> Sent advance shipping notices (ASNs) to CSP and linked source files, revisions and callbacks by order and version.</li>
+    </ul>
   </div>
-  <div class="r-work-body">
-    <div class="r-project" style="margin-top:4pt;">
-      <div class="r-project-title">Human Fall Pose Detection &amp; Audio Alert System (Python) — Joint project with a Western Australia company</div>
-      <ul class="r-bullets">
-        <li><b>Vision algorithm development:</b> customized YOLOv7 model for real-time human keypoint detection and pose analysis; structural optimization for accurate fall recognition.</li>
-        <li><b>Project Management (PM):</b> led project planning and module assignment, using Jira for team task tracking and progress visibility.</li>
-      </ul>
-      <div class="r-highlight"><b>Highlight:</b> Presented at the ANU <b>Techlauncher</b> showcase.</div>
-      <div class="r-highlight"><b>Details:</b> <a class="r-link" href="https://k4rto.com/">CAM_FALL Project</a></div>
-    </div>
+  <div class="r-project">
+    <div class="r-project-title">TMS Intelligent Planning Engine — International container loading</div>
+    <ul class="r-bullets">
+      <li><b>Data integration.</b> Mapped and deduplicated inventory, handling unit (HU), bill of lading (BOL), goods issue (GI), transport and loading records from Excel, databases, TMS and WMS. Checked status and shipment eligibility.</li>
+      <li><b>Rules.</b> Used DeepSeek to structure shipping policies from documents and business systems. Enforced cargo separation, grouping, carrier and regional restrictions with deterministic rules that kept each BOL intact.</li>
+      <li><b>3D packing.</b> Optimized BOL sequences with a genetic algorithm and lexicographic objectives favoring earlier GI dates. Tested HU orientations, bounds, overlap, weight and base support for 20GP, 40GP and 40HQ containers.</li>
+      <li><b>Planning and visualization.</b> Replanned inventory with rolling windows and deferred final loads. Visualized HU positions, capacity use and warnings in Three.js. Integrated task retrieval, result updates, tracking and load reconciliation with TMS and WMS.</li>
+    </ul>
   </div>
 </div>
-
 </body>
 </html>

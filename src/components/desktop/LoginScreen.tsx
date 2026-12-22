@@ -75,7 +75,7 @@ export function LoginScreen({ onUnlock }: LoginScreenProps) {
 
   return (
     <div
-      className="fixed inset-0 overflow-hidden"
+      className="login-layer fixed inset-0 overflow-hidden"
       // Any click anywhere on the screen also dismisses the lock — buttons
       // bubble up to here, but they call handleUnlock themselves, so the
       // guard inside handleUnlock prevents double-firing.
@@ -85,8 +85,9 @@ export function LoginScreen({ onUnlock }: LoginScreenProps) {
         // the lock screen always wins the stacking order regardless of DOM order.
         zIndex: 100000,
         opacity: closing ? 0 : 1,
-        transform: closing ? "scale(1.05)" : "scale(1)",
-        transition: "opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1), transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)",
+        transform: closing ? "scale(1.035)" : "none",
+        filter: closing ? "blur(8px)" : "none",
+        transition: "opacity 400ms ease, transform 400ms ease, filter 360ms ease",
         cursor: "pointer",
       }}
     >
@@ -191,26 +192,7 @@ export function LoginScreen({ onUnlock }: LoginScreenProps) {
           type="button"
           // stopPropagation — see avatar button above.
           onClick={(e) => { e.stopPropagation(); handleUnlock(); }}
-          style={{
-            marginTop: 24,
-            height: 34,
-            padding: "0 24px",
-            borderRadius: 17,
-            background: "rgba(255,255,255,0.92)",
-            color: "#111",
-            fontSize: 13,
-            fontWeight: 600,
-            border: "1px solid rgba(255,255,255,0.4)",
-            boxShadow: "0 4px 16px rgba(0,0,0,0.25)",
-            cursor: "pointer",
-            transition: "transform 0.15s ease-out, background 0.15s ease-out",
-          }}
-          onMouseEnter={(e) => {
-            (e.currentTarget as HTMLButtonElement).style.background = "white";
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLButtonElement).style.background = "rgba(255,255,255,0.92)";
-          }}
+          className="login-enter"
           aria-label={t("login.enter")}
         >
           {t("login.enter")}
@@ -221,9 +203,9 @@ export function LoginScreen({ onUnlock }: LoginScreenProps) {
           className="select-none"
           style={{
             marginTop: 28,
-            color: "rgba(255,255,255,0.65)",
+            color: "rgba(255,255,255,0.94)",
             fontSize: 12,
-            textShadow: "0 1px 4px rgba(0,0,0,0.4)",
+            textShadow: "0 1px 4px rgba(0,0,0,0.85)",
           }}
         >
           {t("login.hint")}
