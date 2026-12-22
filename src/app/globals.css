@@ -644,22 +644,43 @@ html, body {
   pointer-events: none;
 }
 .tide {
+  transition: translate 900ms cubic-bezier(.2,.72,.22,1);
   background: radial-gradient(ellipse 68% 88% at 105% 0%, #8ef5ff 0%, #268bff 43%, #3840db66 72%, transparent);
+}
+.tide-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: .052;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='156' height='156'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23n)' d='M0 0h156v156H0z'/%3E%3C/svg%3E");
+}
+.wp-stage[data-simple] .wp-blob:nth-child(n+4) { display: none; }
+.wp-stage[data-simple] .tide::before,
+.wp-stage[data-simple] .tide::after { animation: none; }
+.wp-stage[data-simple] .tide-grain { display: none; }
+@keyframes desktop-focus {
+  from { scale: 1.045; filter: blur(6px); }
+  to { scale: 1; filter: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wp-stage[data-palette="monterey-dark"]:not([data-simple]):has(~ .login-layer[style*="opacity: 0"]) .tide {
+    animation: desktop-focus 410ms ease-out;
+  }
 }
 .tide::before, .tide::after, .tide > div {
   content: "";
   animation: tide-flow 22s ease-in-out infinite alternate;
 }
 .tide::before {
-  background: radial-gradient(ellipse 81% 103% at 19% -14%, transparent 48%, #2623a4aa 62%, #775bff 69%, #d3caff 70%, #668dff 70.4%, #3448e4 73%, #11174955 83%, transparent 90%);
+  background: radial-gradient(ellipse 81% 103% at 19% -14%, transparent 48%, #2623a4aa 62%, #775bff 68%, #d3caff 69.65%, #fff3fa 69.82%, #b496ff 70%, #668dff 70.4%, #3448e4 73%, #7788ff70 74%, #11174955 83%, transparent 90%);
 }
 .tide > div {
-  background: radial-gradient(ellipse 81% 91% at 92% 115%, #0c104a 39%, #243add 61%, #257bff 70%, #71edff 76%, #dcffff 76.4%, #4389ffa8 77%, transparent 85%);
+  background: radial-gradient(ellipse 81% 91% at 92% 115%, #0c104a 39%, #243add 61%, #257bff 70%, #77faff 75.8%, #bcfffd 76%, #dcffff 76.27%, #628eff 76.52%, #4389ffa8 77%, #7dc8ff50 79%, transparent 85%);
   animation-duration: 17s;
   animation-delay: -11s;
 }
 .tide::after {
-  background: radial-gradient(ellipse 74% 68% at 18% 119%, #110c49 38%, #512bbd 70%, #b79bff 81%, #e4dcff 81.6%, #8680ff8a 82%, transparent 94%);
+  background: radial-gradient(ellipse 74% 68% at 18% 119%, #110c49 38%, #512bbd 70%, #9576fc 78%, #b79bff 81%, #ffeaff 81.55%, #cbb5ff 81.82%, #8680ff8a 82%, transparent 94%);
   animation-duration: 26s;
   animation-delay: -8s;
 }
@@ -685,9 +706,35 @@ html, body {
 .login-enter:hover { background-color: #141c4999; transform: scale(1.04); }
 .login-enter:active { transform: scale(.96); }
 .desktop-dock.glass-surface {
-  border-radius: 25px;
-  box-shadow: inset 0 1px 1px #ffffff75, inset 0 -1px 2px #ffffff30, 0 10px 32px #02062044;
+  padding: 6px 14px 0;
+  border-radius: 26px;
+  background: linear-gradient(165deg,#ffffff38,transparent 40%,#ffffff12), #1e244951;
+  backdrop-filter: blur(28px) saturate(165%);
+  -webkit-backdrop-filter: blur(28px) saturate(165%);
+  box-shadow: inset 0 1px 1px #ffffff95, inset 0 -1px 2px #ffffff40, 0 12px 32px #02062050;
 }
+.dock-art {
+  width: 86%;
+  height: 86%;
+  position: relative;
+  transition: scale 180ms cubic-bezier(.2,.8,.25,1.4);
+}
+[data-glass-app] { filter: drop-shadow(0 2px 2px #040d2738); }
+.dock-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 24%;
+  background: radial-gradient(ellipse 70% 88% at var(--shine-x,50%) 0%, #fff7, transparent);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+@media (hover: hover) {
+  [data-dock-item]:hover .dock-art::after { opacity: .75; }
+}
+[data-dock-item]:active .dock-art { scale: .89; }
+[data-dock-item]:focus-visible { outline: 2px solid white; border-radius: 15px; }
 .window-glass-frame > .glass-surface:first-child {
   background-image: linear-gradient(165deg, #ffffff14, transparent 48%, #ffffff06);
 }
@@ -705,6 +752,8 @@ html, body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .dock-art, .dock-art::after, .tide { transition: none; }
+  [data-dock-item]:active .dock-art { scale: 1; }
   /* Keep wallpaper static for users who request reduced motion — preserves
      accessibility intent without losing the chosen palette's resting look. */
   .wp-blob, .wp-stage { animation: none !important; filter: none !important; }

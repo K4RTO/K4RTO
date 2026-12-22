@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, useEffect } from "react";
+import { useId, useCallback, useRef, useState, useEffect } from "react";
 import Image from "next/image";
 import { useProcesses } from "@/contexts/ProcessContext";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
@@ -71,7 +71,7 @@ function DockItem({ name, icon, svgIcon, isRunning, onClick, onContextMenu, scal
   // Keeping them identical (and integer) avoids Next's "width or height
   // modified, but not the other" warning that fires when the CSS size drifts
   // fractionally from the attribute size.
-  const iconPx = Math.round(size * 1.2);
+  const iconPx = Math.round(size * .98);
 
   return (
     <div
@@ -85,6 +85,11 @@ function DockItem({ name, icon, svgIcon, isRunning, onClick, onContextMenu, scal
         const scrolling = !!event.currentTarget.closest("[data-scroll]");
         event.currentTarget.title = scrolling ? name : "";
         setShowTooltip(!scrolling);
+      }}
+      onMouseMove={(event) => {
+        const item = event.currentTarget;
+        const rect = item.getBoundingClientRect();
+        item.style.setProperty("--shine-x", `${100 * (event.clientX - rect.left) / rect.width}%`);
       }}
       onMouseLeave={() => setShowTooltip(false)}
       onClick={onClick}
@@ -112,14 +117,10 @@ function DockItem({ name, icon, svgIcon, isRunning, onClick, onContextMenu, scal
             height={iconPx}
             draggable={false}
             className="drop-shadow-lg"
-            // maxWidth: none — Tailwind preflight puts `max-width: 100%` on
-            // every <img>; inside the size-wide wrapper that clamps width to
-            // `size` while height stays at iconPx (= size * 1.2), silently
-            // stretching the icon ~20% taller than wide.
             style={{ width: iconPx, height: iconPx, maxWidth: "none", objectFit: "contain" }}
           />
         ) : (
-          <div style={{ width: size * 0.8, height: size * 0.8 }}>{svgIcon}</div>
+          <div className="dock-art">{svgIcon}</div>
         )}
       </div>
       {/* Running dot — sits inside the dot area at the bottom */}
@@ -137,527 +138,422 @@ function DockSeparator() {
   return <div className="w-px h-10 bg-white/30 mx-1 self-center" />;
 }
 
-// ─── Realistic SVG Icons ─────────────────────────────────────────────────────────────────────────────
+// The same artwork is mounted in the Dock, Launchpad and Mission Control.
+// Local paint IDs keep the gradients independent when multiple copies are open.
+const finishes = {
+  finder: ["#63e6ff", "#0470f7"],
+  safari: ["#fff", "#b4d5ff"],
+  notes: ["#fffef3", "#ebe9dc"],
+  textedit: ["#b3eaff", "#3c7ae2"],
+  terminal: ["#475368", "#080d1c"],
+  calculator: ["#576478", "#11131c"],
+  calendar: ["#fff", "#e9eefa"],
+  clock: ["#454d60", "#050715"],
+  settings: ["#eef2f8", "#7b8ca7"],
+  preview: ["#68dafa", "#174dca"],
+  vscode: ["#1554ae", "#081632"],
+  word: ["#48c6ff", "#133698"],
+  music: ["#5af995", "#00ad4e"],
+  game2048: ["#ffe28c", "#f47923"],
+  minesweeper: ["#95a9bd", "#28364c"],
+  snake: ["#0d9874", "#01273a"],
+  tetris: ["#433597", "#0d1031"],
+};
 
-// Pre-computed outside components to avoid SSR/CSR floating-point string mismatch
-const _r = (n: number) => Math.round(n * 10000) / 10000;
-const SAFARI_TICKS = Array.from({ length: 12 }, (_, i) => {
-  const a = (i * 30 - 90) * Math.PI / 180;
-  const isMaj = i % 3 === 0;
-  const r1 = 33, r2 = isMaj ? 28 : 31;
-  return { x1: _r(50 + r1 * Math.cos(a)), y1: _r(50 + r1 * Math.sin(a)), x2: _r(50 + r2 * Math.cos(a)), y2: _r(50 + r2 * Math.sin(a)), isMaj };
-});
-const CLOCK_HOUR_TICKS = Array.from({ length: 12 }, (_, i) => {
-  const a = (i * 30 - 90) * Math.PI / 180;
-  const isMaj = i % 3 === 0;
-  const r1 = 35, r2 = isMaj ? 29 : 32;
-  return { x1: _r(50 + r1 * Math.cos(a)), y1: _r(50 + r1 * Math.sin(a)), x2: _r(50 + r2 * Math.cos(a)), y2: _r(50 + r2 * Math.sin(a)), isMaj };
-});
-
-function SafariIcon() {
-  const ticks = SAFARI_TICKS;
+function LiveDate() {
+  const { lang } = useSystem();
+  const [date, setDate] = useState<Date | null>(null);
+  useEffect(() => {
+    const tick = () => setDate(new Date());
+    tick();
+    const timer = setInterval(tick, 30000);
+    return () => clearInterval(timer);
+  }, []);
   return (
-    <div style={{ width: "100%", height: "100%", borderRadius: "22%", overflow: "hidden", position: "relative" }}>
-      <svg width="100%" height="100%" viewBox="0 0 100 100">
-        <defs>
-          <radialGradient id="sfBg" cx="40%" cy="30%" r="70%">
-            <stop offset="0%" stopColor="#5ec5ff" />
-            <stop offset="50%" stopColor="#007aff" />
-            <stop offset="100%" stopColor="#003a9e" />
-          </radialGradient>
-          <radialGradient id="sfFace" cx="40%" cy="35%" r="65%">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="100%" stopColor="#e8f4ff" />
-          </radialGradient>
-        </defs>
-        <rect width="100" height="100" fill="url(#sfBg)" />
-        {/* Compass bezel ring */}
-        <circle cx="50" cy="50" r="37" fill="rgba(0,0,0,0.15)" />
-        <circle cx="50" cy="50" r="35" fill="url(#sfFace)" />
-        {/* Tick marks */}
-        {ticks.map((t, i) => (
-          <line key={i} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2}
-            stroke={t.isMaj ? "#2c2c2e" : "#8e8e93"} strokeWidth={t.isMaj ? 2 : 1} strokeLinecap="round" />
-        ))}
-        {/* Cardinal letters */}
-        <text x="50" y="22" textAnchor="middle" fontSize="8" fontWeight="700" fill="#1c1c1e">N</text>
-        <text x="50" y="83" textAnchor="middle" fontSize="8" fontWeight="700" fill="#1c1c1e">S</text>
-        <text x="79" y="53" textAnchor="middle" fontSize="8" fontWeight="700" fill="#1c1c1e">E</text>
-        <text x="21" y="53" textAnchor="middle" fontSize="8" fontWeight="700" fill="#1c1c1e">W</text>
-        {/* Needle shadow */}
-        <polygon points="50,19 47,50 53,50" fill="rgba(0,0,0,0.15)" transform="translate(1,1)" />
-        {/* North needle (red) */}
-        <polygon points="50,19 47,50 53,50" fill="#FF3B30" />
-        {/* South needle (gray) */}
-        <polygon points="50,81 47,50 53,50" fill="#8e8e93" />
-        {/* Pivot */}
-        <circle cx="50" cy="50" r="3.5" fill="#1c1c1e" />
-        <circle cx="50" cy="50" r="1.5" fill="white" opacity="0.9" />
-        {/* Gloss */}
-        <ellipse cx="40" cy="34" rx="13" ry="8" fill="white" opacity="0.18" />
-      </svg>
-      {/* Glass highlight */}
-      <div style={{ position: "absolute", top: "3%", left: "6%", width: "55%", height: "42%", background: "linear-gradient(145deg, rgba(255,255,255,0.3) 0%, transparent 100%)", borderRadius: "50%", pointerEvents: "none" }} />
-    </div>
+    <>
+      <path d="M0 0H100V32H0Z" fill="#f33646" />
+      <text x="50" y="24" fontSize="20" fill="white" fontWeight="700">
+        {date?.toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US", { weekday: "short" }).toUpperCase()}
+      </text>
+      <text x="50" y="86" fontSize="61" fontWeight="500" letterSpacing="-3" fill="#171724">
+        {date?.getDate()}
+      </text>
+    </>
   );
 }
 
-function NotesIcon() {
+function Hands() {
+  const [date, setDate] = useState<Date | null>(null);
+  useEffect(() => {
+    const tick = () => setDate(new Date());
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const minutes = date?.getMinutes() ?? 10;
   return (
-    <div style={{ width: "100%", height: "100%", borderRadius: "22%", overflow: "hidden", position: "relative" }}>
-      <svg width="100%" height="100%" viewBox="0 0 100 100">
-        <defs>
-          <linearGradient id="notesHdr" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#ffe066" />
-            <stop offset="100%" stopColor="#f0c000" />
-          </linearGradient>
-          <linearGradient id="notesPaper" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#fffef0" />
-            <stop offset="100%" stopColor="#f8f4d8" />
-          </linearGradient>
-        </defs>
-        {/* Paper background */}
-        <rect width="100" height="100" fill="url(#notesPaper)" />
-        {/* Yellow header */}
-        <rect width="100" height="30" fill="url(#notesHdr)" />
-        {/* Header highlight */}
-        <rect width="100" height="4" fill="rgba(255,255,255,0.4)" />
-        {/* Left margin red line */}
-        <line x1="22" y1="30" x2="22" y2="100" stroke="#ff6b6b" strokeWidth="1.2" opacity="0.5" />
-        {/* Ruled lines */}
-        {[42, 54, 66, 78, 90].map((y, i) => (
-          <line key={i} x1="28" y1={y} x2="88" y2={y} stroke="#c8c0a0" strokeWidth={i === 0 ? 1.5 : 1} opacity={i === 0 ? 0.8 : 0.5} />
-        ))}
-        {/* First line text simulation */}
-        <rect x="28" y="38" width="42" height="3" rx="1.5" fill="#6b5b00" opacity="0.45" />
-        {/* Other lines partial fill */}
-        <rect x="28" y="50" width="55" height="2.5" rx="1.2" fill="#a09060" opacity="0.25" />
-        <rect x="28" y="62" width="38" height="2.5" rx="1.2" fill="#a09060" opacity="0.25" />
-        {/* Header shadow */}
-        <rect y="28" width="100" height="3" fill="rgba(0,0,0,0.08)" />
-        {/* Top gloss */}
-        <rect width="100" height="14" fill="rgba(255,255,255,0.22)" />
-      </svg>
-    </div>
+    <g stroke="#14152b" strokeLinecap="round">
+      <path
+        d="M50 50V30"
+        strokeWidth="5"
+        transform={`rotate(${(date?.getHours() ?? 10) * 30 + minutes / 2} 50 50)`}
+      />
+      <path d="M50 50V20" strokeWidth="3.5" transform={`rotate(${minutes * 6} 50 50)`} />
+      <path
+        d="M50 57V14"
+        stroke="#ff5726"
+        strokeWidth="1.8"
+        transform={`rotate(${(date?.getSeconds() ?? 0) * 6} 50 50)`}
+      />
+      <circle cx="50" cy="50" r="3" fill="#ff6334" stroke="none" />
+    </g>
   );
 }
 
-function TextEditIcon() {
-  return (
-    <div style={{ width: "100%", height: "100%", borderRadius: "22%", overflow: "hidden", position: "relative" }}>
-      <svg width="100%" height="100%" viewBox="0 0 100 100">
-        <defs>
-          <linearGradient id="tePaper" x1="0%" y1="0%" x2="5%" y2="100%">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="100%" stopColor="#f2f2f7" />
-          </linearGradient>
-          <linearGradient id="tePen" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#c8a020" />
-            <stop offset="40%" stopColor="#f0c040" />
-            <stop offset="100%" stopColor="#c07010" />
-          </linearGradient>
-        </defs>
-        {/* Paper */}
-        <rect width="100" height="100" fill="url(#tePaper)" />
-        {/* Page shadow left edge */}
-        <rect width="6" height="100" fill="rgba(0,0,0,0.04)" />
-        {/* Top color bar */}
-        <rect width="100" height="6" fill="#34C759" />
-        <rect width="100" height="2" fill="rgba(255,255,255,0.4)" />
-        {/* Text lines */}
-        {[20, 30, 40, 50, 60, 70, 80].map((y, i) => {
-          const w = [72, 55, 65, 48, 68, 52, 35][i];
-          return <rect key={i} x="12" y={y} width={w} height="3" rx="1.5" fill={i === 0 ? "#1c1c1e" : "#8e8e93"} opacity={i === 0 ? 0.7 : 0.35} />;
-        })}
-        {/* Pencil */}
-        <g transform="rotate(-35, 75, 72)">
-          {/* Pencil body */}
-          <rect x="65" y="55" width="8" height="32" rx="1" fill="url(#tePen)" />
-          {/* Pencil tip */}
-          <polygon points="65,87 73,87 69,96" fill="#f2e0b0" />
-          <polygon points="67,90 71,90 69,96" fill="#1c1c1e" />
-          {/* Pencil top eraser */}
-          <rect x="65" y="52" width="8" height="4" rx="1" fill="#ff8080" />
-          <rect x="65" y="55" width="8" height="1.5" fill="rgba(0,0,0,0.2)" />
-          {/* Shine */}
-          <rect x="66" y="56" width="2" height="26" rx="1" fill="rgba(255,255,255,0.4)" />
-        </g>
-        {/* Top gloss */}
-        <rect width="100" height="18" fill="rgba(255,255,255,0.15)" />
-      </svg>
-    </div>
+function GlassApp({ app }: { app: keyof typeof finishes }) {
+  const id = useId();
+  const [top, bottom] = finishes[app];
+  const paint = (key: string) => `url(#${id}-${key})`;
+  const silver = paint("silver");
+  const blue = paint("blue");
+  const ticks = (count: number, y: number) =>
+    Array.from({ length: count }, (_, i) => (
+      <path
+        key={i}
+        d={`M50 ${y}v${i % 5 ? 3 : 7}`}
+        strokeWidth={i % 5 ? 1 : 2.2}
+        transform={`rotate(${(i * 360) / count} 50 50)`}
+      />
+    ));
+  const paper = (
+    <rect x="18" y="12" width="62" height="76" rx="7" fill="white" stroke="#cedbef" strokeWidth="2" />
   );
-}
-
-function TerminalIcon() {
-  return (
-    <div style={{ width: "100%", height: "100%", borderRadius: "22%", overflow: "hidden", position: "relative" }}>
-      <svg width="100%" height="100%" viewBox="0 0 100 100">
-        <defs>
-          <linearGradient id="termBg" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#1a2332" />
-            <stop offset="100%" stopColor="#0d1117" />
-          </linearGradient>
-        </defs>
-        <rect width="100" height="100" fill="url(#termBg)" />
-        {/* Titlebar */}
-        <rect width="100" height="18" fill="rgba(255,255,255,0.06)" />
-        <circle cx="13" cy="9" r="4" fill="#FF5F57" />
-        <circle cx="25" cy="9" r="4" fill="#FFBD2E" />
-        <circle cx="37" cy="9" r="4" fill="#28C840" />
-        {/* Terminal content */}
-        {/* Prompt line 1 */}
-        <text x="10" y="34" fontSize="7.5" fill="#28C840" fontFamily="monospace" opacity="0.9">$</text>
-        <text x="18" y="34" fontSize="7.5" fill="#28C840" fontFamily="monospace" opacity="0.8">ls -la</text>
-        {/* Output lines */}
-        <text x="10" y="45" fontSize="6.5" fill="#8ec07c" fontFamily="monospace" opacity="0.65">drwxr-xr-x  Desktop/</text>
-        <text x="10" y="54" fontSize="6.5" fill="#8ec07c" fontFamily="monospace" opacity="0.65">drwxr-xr-x  Documents/</text>
-        <text x="10" y="63" fontSize="6.5" fill="#d3d7cf" fontFamily="monospace" opacity="0.5">-rw-r--r--  readme.md</text>
-        {/* Prompt line 2 */}
-        <text x="10" y="77" fontSize="7.5" fill="#28C840" fontFamily="monospace" opacity="0.9">$</text>
-        {/* Blinking cursor */}
-        <rect x="18" y="70" width="6" height="9" rx="1" fill="#28C840" opacity="0.85" />
-        {/* Scanline overlay */}
-        {[20,24,28,32,36,40,44,48,52,56,60,64,68,72,76,80,84,88,92,96].map((y, i) => (
-          <rect key={i} x="0" y={y} width="100" height="1" fill="rgba(0,0,0,0.08)" />
-        ))}
-        {/* Top gloss */}
-        <rect width="100" height="18" fill="rgba(255,255,255,0.04)" />
-      </svg>
-    </div>
-  );
-}
-
-function SettingsIcon() {
-  // Gear path - aluminum style
-  return (
-    <div style={{ width: "100%", height: "100%", borderRadius: "22%", overflow: "hidden", position: "relative" }}>
-      <svg width="100%" height="100%" viewBox="0 0 100 100">
-        <defs>
-          <linearGradient id="settingsBg" x1="0%" y1="0%" x2="30%" y2="100%">
-            <stop offset="0%" stopColor="#9a9a9e" />
-            <stop offset="100%" stopColor="#5a5a60" />
-          </linearGradient>
-          <linearGradient id="gearGrad" x1="20%" y1="0%" x2="80%" y2="100%">
-            <stop offset="0%" stopColor="rgba(255,255,255,0.85)" />
-            <stop offset="50%" stopColor="rgba(220,220,225,0.7)" />
-            <stop offset="100%" stopColor="rgba(180,180,185,0.6)" />
-          </linearGradient>
-        </defs>
-        <rect width="100" height="100" fill="url(#settingsBg)" />
-        {/* Simpler gear: use polygon + circle cutout */}
-        {/* Outer gear teeth using small rects rotated */}
-        {Array.from({ length: 8 }, (_, i) => {
-          const angle = i * 45;
-          return (
-            <rect
-              key={i}
-              x="46" y="14"
-              width="8" height="16"
-              rx="3"
-              fill="url(#gearGrad)"
-              transform={`rotate(${angle}, 50, 50)`}
+  function artwork() {
+    switch (app) {
+      case "finder":
+        return (
+          <>
+            <path d="M57 0Q39 29 38 56H55Q51 82 65 100H100V0Z" fill={silver} />
+            <path
+              d="M24 27V38M72 27V38M17 61Q46 87 83 59"
+              fill="none"
+              stroke="#092547"
+              strokeWidth="5"
+              strokeLinecap="round"
             />
-          );
-        })}
-        {/* Gear body circle */}
-        <circle cx="50" cy="50" r="26" fill="url(#gearGrad)" />
-        {/* Center hole */}
-        <circle cx="50" cy="50" r="11" fill="url(#settingsBg)" />
-        <circle cx="50" cy="50" r="10" fill="rgba(0,0,0,0.25)" />
-        {/* Inner ring highlight */}
-        <circle cx="50" cy="50" r="10" fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth="1" />
-        {/* Top gloss */}
-        <ellipse cx="44" cy="36" rx="18" ry="10" fill="rgba(255,255,255,0.2)" />
-      </svg>
-    </div>
-  );
-}
-
-function CalculatorIcon() {
-  return (
-    <div style={{ width: "100%", height: "100%", borderRadius: "22%", overflow: "hidden", position: "relative" }}>
-      <svg width="100%" height="100%" viewBox="0 0 100 100">
-        <defs>
-          <linearGradient id="calcBg" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#2c2c2e" />
-            <stop offset="100%" stopColor="#1c1c1e" />
-          </linearGradient>
-          <linearGradient id="calcDisplay" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#0a1a0a" />
-            <stop offset="100%" stopColor="#051005" />
-          </linearGradient>
-        </defs>
-        <rect width="100" height="100" fill="url(#calcBg)" />
-        {/* Display */}
-        <rect x="10" y="10" width="80" height="24" rx="4" fill="url(#calcDisplay)" />
-        <rect x="10" y="10" width="80" height="4" rx="2" fill="rgba(255,255,255,0.05)" />
-        <text x="84" y="27" textAnchor="end" fontSize="13" fill="#28C840" fontFamily="monospace" opacity="0.9">0</text>
-        {/* Button grid: 4 cols x 4 rows */}
-        {[
-          ["AC","±","%","÷"],
-          ["7","8","9","×"],
-          ["4","5","6","−"],
-          ["1","2","3","+"],
-        ].map((row, ri) =>
-          row.map((label, ci) => {
-            const x = 10 + ci * 21;
-            const y = 42 + ri * 15;
-            const isOp = ci === 3;
-            const isFn = ri === 0;
-            const bg = isOp ? "#ff9500" : isFn ? "#636366" : "#3a3a3c";
-            const fg = "white";
-            return (
-              <g key={`${ri}-${ci}`}>
-                <rect x={x} y={y} width="18" height="12" rx="3" fill={bg} opacity="0.95" />
-                <rect x={x} y={y} width="18" height="2" rx="1" fill="rgba(255,255,255,0.15)" />
-                <text x={x + 9} y={y + 8.5} textAnchor="middle" fontSize="6.5" fill={fg} fontFamily="-apple-system,sans-serif" fontWeight="400">
-                  {label}
+          </>
+        );
+      case "safari":
+        return (
+          <>
+            <circle cx="50" cy="50" r="44" fill={blue} stroke="white" strokeWidth="2" />
+            <g stroke="white">{ticks(60, 9)}</g>
+            <g transform="rotate(39 50 50)">
+              <path d="M50 5L61 50H39Z" fill="#ff394b" />
+              <path d="M50 95L61 50H39Z" fill="white" />
+              <path d="M50 5L61 50L50 95Z" fill="#240326" opacity=".19" />
+            </g>
+          </>
+        );
+      case "notes":
+        return (
+          <>
+            <path d="M0 0H100V31H0Z" fill="#ffbf0c" />
+            <path d="M0 33H100" stroke="white" strokeWidth="3" strokeDasharray="5 2" />
+            <path d="M0 48H100M0 64H100M0 80H100" stroke="#b5b4b0" strokeWidth="1.8" />
+            <path d="M18 36V100" stroke="#e99483" opacity=".54" />
+          </>
+        );
+      case "textedit":
+        return (
+          <>
+            <g transform="rotate(-8 50 50)">
+              {paper}
+              <path d="M27 29H70M27 40H70M27 51H62M27 62H50" stroke="#7487a8" strokeWidth="3" />
+            </g>
+            <g transform="rotate(36 67 53)">
+              <rect
+                x="59"
+                y="10"
+                width="16"
+                height="65"
+                rx="5"
+                fill={silver}
+                stroke="#415573"
+                strokeWidth="1.5"
+              />
+              <path d="M60 33H74V73H60Z" fill="#273454" />
+              <path d="M59 73H75L67 92Z" fill="#19263c" />
+              <path d="M63 16V69" stroke="white" opacity=".6" strokeWidth="2" />
+            </g>
+          </>
+        );
+      case "terminal":
+        return (
+          <>
+            <rect
+              x="9"
+              y="11"
+              width="82"
+              height="78"
+              rx="15"
+              fill="#080d1a"
+              stroke="#788699"
+              strokeWidth="2"
+            />
+            <path
+              d="M22 31L42 49L22 67"
+              stroke="#fff"
+              strokeWidth="7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            />
+            <path d="M49 69H76" stroke="#61ffcf" strokeWidth="6" strokeLinecap="round" />
+          </>
+        );
+      case "calculator":
+        return (
+          <>
+            <rect x="12" y="11" width="76" height="20" rx="8" fill="#131825" />
+            <text x="75" y="27" fill="white" fontSize="17">
+              0
+            </text>
+            {Array.from("−×÷12+34=").map((v, i) => {
+              const x = 24 + (i % 3) * 26,
+                y = 44 + Math.floor(i / 3) * 21;
+              return (
+                <g key={v}>
+                  <rect
+                    x={x - 11}
+                    y={y - 9}
+                    width="22"
+                    height="18"
+                    rx="8"
+                    fill={i % 3 === 2 ? "#ff9213" : "#626b7a"}
+                    stroke="#ffffff48"
+                  />
+                  <text x={x} y={y + 5} fill="white" fontSize="16" fontWeight="600">
+                    {v}
+                  </text>
+                </g>
+              );
+            })}
+          </>
+        );
+      case "calendar":
+        return <LiveDate />;
+      case "clock":
+        return (
+          <>
+            <circle cx="50" cy="50" r="44" fill="#fafcff" stroke={silver} strokeWidth="3" />
+            <g stroke="#192334">{ticks(60, 10)}</g>
+            <Hands />
+          </>
+        );
+      case "settings":
+        return (
+          <>
+            <circle cx="50" cy="50" r="43" fill="#303b50" stroke={silver} strokeWidth="3" />
+            <g stroke="#8996a7">{ticks(60, 10)}</g>
+            {Array.from({ length: 12 }, (_, i) => (
+              <rect
+                key={i}
+                x="45"
+                y="14"
+                width="10"
+                height="18"
+                rx="2"
+                fill={silver}
+                transform={`rotate(${i * 30} 50 50)`}
+              />
+            ))}
+            <circle cx="50" cy="50" r="24" fill="none" stroke={silver} strokeWidth="12" />
+            <circle cx="50" cy="50" r="12" fill={silver} />
+            <circle cx="50" cy="50" r="7" fill="#455268" />
+          </>
+        );
+      case "preview":
+        return (
+          <>
+            <g transform="rotate(9 50 50)">{paper}</g>
+            <g transform="rotate(-9 50 50)">
+              {paper}
+              <path d="M22 17H76V77H22Z" fill={blue} />
+              <circle cx="37" cy="32" r="8" fill="#ffe19a" />
+              <path d="M22 65L40 43L52 56L63 38L76 61V77H22Z" fill="#224992" />
+            </g>
+            <path d="M69 68L87 86" stroke="#192c4b" strokeWidth="10" strokeLinecap="round" />
+            <circle cx="57" cy="55" r="20" fill="#b4f3ff70" stroke={silver} strokeWidth="6" />
+          </>
+        );
+      case "vscode":
+        return (
+          <>
+            <path d="M10 32L21 24L88 74L68 90Z" fill="#127cee" />
+            <path d="M10 68L21 76L88 26L68 10Z" fill="#4edfff" />
+            <path d="M68 10L89 20V80L68 90Z" fill={blue} />
+            <path d="M68 11V89" stroke="#a9eaff" strokeWidth="1.5" />
+          </>
+        );
+      case "word":
+        return (
+          <>
+            <rect x="32" y="12" width="54" height="76" rx="7" fill="#d6f1ff" />
+            <path
+              d="M42 26H77M42 36H77M42 46H77M42 56H77M42 66H77M42 76H77"
+              stroke="#3183dd"
+              strokeWidth="4"
+            />
+            <rect x="9" y="23" width="54" height="54" rx="9" fill="#1049b5" stroke="#ffffff77" />
+            <text x="36" y="64" fontSize="38" fontWeight="800" fill="white">
+              W
+            </text>
+          </>
+        );
+      case "music":
+        return (
+          <g stroke="#032618" strokeLinecap="round" fill="none">
+            <path d="M17 34Q51 22 84 40" strokeWidth="10" />
+            <path d="M20 51Q51 41 79 57" strokeWidth="8" />
+            <path d="M24 68Q48 60 73 73" strokeWidth="7" />
+          </g>
+        );
+      case "game2048":
+        return (
+          <>
+            {["2", "4", "8", "16"].map((n, i) => (
+              <g key={n} transform={`translate(${12 + (i % 2) * 39} ${12 + Math.floor(i / 2) * 39})`}>
+                <rect
+                  width="36"
+                  height="36"
+                  rx="8"
+                  fill={["#fff5da", "#ffe4a0", "#ff993d", "#f35530"][i]}
+                  stroke="#ffffffaa"
+                />
+                <text x="18" y="26" fontWeight="800" fontSize="23" fill={i < 2 ? "#a55a28" : "white"}>
+                  {n}
                 </text>
               </g>
-            );
-          })
-        )}
-        {/* Row 5 */}
-        <rect x="10" y="102" width="39" height="12" rx="3" fill="#3a3a3c" opacity="0.95" />
-        <rect x="10" y="102" width="39" height="2" rx="1" fill="rgba(255,255,255,0.15)" />
-        <text x="24" y="110.5" textAnchor="middle" fontSize="6.5" fill="white" fontFamily="-apple-system,sans-serif">0</text>
-        <rect x="52" y="102" width="18" height="12" rx="3" fill="#3a3a3c" opacity="0.95" />
-        <rect x="52" y="102" width="18" height="2" rx="1" fill="rgba(255,255,255,0.15)" />
-        <text x="61" y="110.5" textAnchor="middle" fontSize="6.5" fill="white" fontFamily="-apple-system,sans-serif">.</text>
-        <rect x="73" y="102" width="18" height="12" rx="3" fill="#ff9500" opacity="0.95" />
-        <rect x="73" y="102" width="18" height="2" rx="1" fill="rgba(255,255,255,0.15)" />
-        <text x="82" y="110.5" textAnchor="middle" fontSize="6.5" fill="white" fontFamily="-apple-system,sans-serif">=</text>
-        {/* Top gloss */}
-        <rect width="100" height="18" fill="rgba(255,255,255,0.05)" />
-      </svg>
-    </div>
-  );
-}
-
-function CalendarIcon() {
-  // Weekday label follows the current UI lang (zh users want 周四 not THU).
-  // Date number is locale-independent (1-31).
-  const { lang } = useSystem();
-  const now = new Date();
-  const locale = lang === "zh" ? "zh-CN" : "en-US";
-  const day = now.toLocaleDateString(locale, { weekday: "short" }).toUpperCase();
-  const date = now.getDate();
+            ))}
+          </>
+        );
+      case "minesweeper":
+        return (
+          <>
+            {Array.from({ length: 8 }, (_, i) => (
+              <path
+                key={i}
+                d="M50 10V90"
+                stroke="#111a2b"
+                strokeWidth="7"
+                strokeLinecap="round"
+                transform={`rotate(${i * 22.5} 50 50)`}
+              />
+            ))}
+            <circle cx="50" cy="50" r="30" fill="#101522" stroke={silver} strokeWidth="2" />
+            <ellipse
+              cx="39"
+              cy="37"
+              rx="10"
+              ry="6"
+              transform="rotate(-38 39 37)"
+              fill="white"
+              opacity=".75"
+            />
+            <circle cx="71" cy="25" r="7" fill="#ff4e45" />
+          </>
+        );
+      case "snake":
+        return (
+          <>
+            <path
+              d="M24 78H63Q83 78 83 62Q83 48 64 48H35Q17 48 17 33Q17 20 33 20H51"
+              fill="none"
+              stroke="#68ffb6"
+              strokeWidth="14"
+              strokeLinecap="round"
+            />
+            <rect x="40" y="10" width="27" height="21" rx="10" fill="#a2ffb0" />
+            <circle cx="59" cy="17" r="3" fill="#08323a" />
+            <circle cx="81" cy="20" r="7" fill="#ff595e" />
+          </>
+        );
+      case "tetris":
+        return (
+          <>
+            {["..p.", "..pp", "b.p.", "b.yy", "bbyy"].map((row, y) =>
+              Array.from(row).map((cell, x) =>
+                cell === "." ? null : (
+                  <g key={y * 4 + x} transform={`translate(${18 + x * 16} ${10 + y * 16})`}>
+                    <rect
+                      width="15"
+                      height="15"
+                      rx="3"
+                      fill={cell === "p" ? "#fa67cb" : cell === "b" ? "#24dfff" : "#ffbd35"}
+                    />
+                    <path d="M2 12V2H13" stroke="white" fill="none" opacity=".6" strokeWidth="2" />
+                  </g>
+                ),
+              ),
+            )}
+          </>
+        );
+    }
+  }
   return (
-    <div style={{ width: "100%", height: "100%", borderRadius: "22%", overflow: "hidden", position: "relative" }}>
-      <svg width="100%" height="100%" viewBox="0 0 100 100">
-        <defs>
-          <linearGradient id="calBg" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="100%" stopColor="#f2f2f7" />
-          </linearGradient>
-          <linearGradient id="calHdr" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#ff453a" />
-            <stop offset="100%" stopColor="#d70015" />
-          </linearGradient>
-        </defs>
-        <rect width="100" height="100" fill="url(#calBg)" />
-        {/* Red header */}
-        <rect width="100" height="34" fill="url(#calHdr)" />
-        <rect width="100" height="3" fill="rgba(255,255,255,0.3)" />
-        {/* Ring holes */}
-        <rect x="28" y="0" width="6" height="10" rx="3" fill="rgba(0,0,0,0.35)" />
-        <rect x="66" y="0" width="6" height="10" rx="3" fill="rgba(0,0,0,0.35)" />
-        {/* Day name */}
-        <text x="50" y="24" textAnchor="middle" fontSize="11" fontWeight="600" fill="white" fontFamily="-apple-system,sans-serif" opacity="0.95">
-          {day}
-        </text>
-        {/* Grid lines */}
-        <line x1="0" y1="54" x2="100" y2="54" stroke="rgba(0,0,0,0.08)" strokeWidth="1" />
-        <line x1="0" y1="74" x2="100" y2="74" stroke="rgba(0,0,0,0.08)" strokeWidth="1" />
-        {/* Date number */}
-        <text x="50" y="74" textAnchor="middle" fontSize="40" fontWeight="200" fill="#1c1c1e" fontFamily="-apple-system,sans-serif">
-          {date}
-        </text>
-        {/* Subtle shadow under header */}
-        <rect y="32" width="100" height="3" fill="rgba(0,0,0,0.06)" />
-        {/* Top gloss */}
-        <rect width="100" height="16" fill="rgba(255,255,255,0.2)" />
-      </svg>
-    </div>
-  );
-}
-
-function PreviewIcon() {
-  return (
-    <div style={{ width: "100%", height: "100%", borderRadius: "22%", overflow: "hidden", position: "relative" }}>
-      <svg width="100%" height="100%" viewBox="0 0 100 100">
-        <defs>
-          <linearGradient id="prevBg" x1="0%" y1="0%" x2="30%" y2="100%">
-            <stop offset="0%" stopColor="#6ec6ff" />
-            <stop offset="100%" stopColor="#1a8fe3" />
-          </linearGradient>
-          <linearGradient id="prevPaper" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="100%" stopColor="#f0f4ff" />
-          </linearGradient>
-          <linearGradient id="prevSky" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#87ceeb" />
-            <stop offset="100%" stopColor="#b8e4ff" />
-          </linearGradient>
-        </defs>
-        {/* Background */}
-        <rect width="100" height="100" fill="url(#prevBg)" />
-        {/* Paper / document */}
-        <rect x="14" y="10" width="72" height="80" rx="5" fill="url(#prevPaper)" />
-        <rect x="14" y="10" width="72" height="3" rx="1.5" fill="rgba(255,255,255,0.6)" />
-        {/* Image area inside paper */}
-        <rect x="20" y="18" width="60" height="42" rx="3" fill="url(#prevSky)" />
-        {/* Mountains */}
-        <polygon points="20,60 38,36 56,60" fill="#4a9a40" opacity="0.85" />
-        <polygon points="40,60 58,30 76,60" fill="#3d8535" opacity="0.9" />
-        <polygon points="30,60 44,44 58,60" fill="#5ab44e" opacity="0.7" />
-        {/* Sun */}
-        <circle cx="68" cy="28" r="6" fill="#ffe566" opacity="0.95" />
-        {/* Text lines below image */}
-        <rect x="20" y="66" width="48" height="3" rx="1.5" fill="#1c1c1e" opacity="0.25" />
-        <rect x="20" y="72" width="36" height="2.5" rx="1.2" fill="#1c1c1e" opacity="0.15" />
-        <rect x="20" y="78" width="42" height="2.5" rx="1.2" fill="#1c1c1e" opacity="0.15" />
-        {/* Top gloss */}
-        <rect width="100" height="20" fill="rgba(255,255,255,0.18)" />
-      </svg>
-    </div>
-  );
-}
-
-function VSCodeIcon() {
-  return (
-    <div style={{ width: "100%", height: "100%", borderRadius: "22%", overflow: "hidden", position: "relative" }}>
-      <svg width="100%" height="100%" viewBox="0 0 100 100">
-        <defs>
-          <linearGradient id="vsBg" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#2a5fc4" />
-            <stop offset="100%" stopColor="#1a3a9e" />
-          </linearGradient>
-        </defs>
-        <rect width="100" height="100" fill="url(#vsBg)" />
-        {/* VS Code logo — angular bracket shape */}
-        {/* Left chevron < */}
-        <polyline points="28,28 12,50 28,72" fill="none" stroke="white" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" opacity="0.95" />
-        {/* Right portion: top-right to bottom-left diagonal, connected */}
-        <polyline points="72,18 38,50 72,82" fill="none" stroke="white" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" opacity="0.85" />
-        {/* Connecting line top-right corner */}
-        <line x1="72" y1="18" x2="88" y2="28" stroke="white" strokeWidth="9" strokeLinecap="round" opacity="0.85" />
-        <line x1="72" y1="82" x2="88" y2="72" stroke="white" strokeWidth="9" strokeLinecap="round" opacity="0.85" />
-        {/* Top gloss */}
-        <rect width="100" height="20" fill="rgba(255,255,255,0.12)" />
-      </svg>
-    </div>
-  );
-}
-
-function WordIcon() {
-  return (
-    <div style={{ width: "100%", height: "100%", borderRadius: "22%", overflow: "hidden", position: "relative" }}>
-      <svg width="100%" height="100%" viewBox="0 0 100 100">
-        <defs>
-          <linearGradient id="wordBg" x1="0%" y1="0%" x2="30%" y2="100%">
-            <stop offset="0%" stopColor="#41a5ee" />
-            <stop offset="100%" stopColor="#185abd" />
-          </linearGradient>
-          <linearGradient id="wordPaper" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="100%" stopColor="#e8f0fe" />
-          </linearGradient>
-        </defs>
-        <rect width="100" height="100" fill="url(#wordBg)" />
-        {/* Paper sheet */}
-        <rect x="42" y="14" width="46" height="58" rx="3" fill="url(#wordPaper)" opacity="0.95" />
-        {/* Lines on paper */}
-        {[28, 36, 44, 52, 60].map((y, i) => (
-          <rect key={i} x="48" y={y} width={i % 2 === 0 ? 32 : 24} height="2.5" rx="1.2" fill="#2c5fa5" opacity="0.25" />
-        ))}
-        {/* Big "W" */}
-        <text x="12" y="70" fontSize="56" fontWeight="900" fill="white" fontFamily="-apple-system, 'Helvetica Neue', Arial, sans-serif" opacity="0.97">W</text>
-        {/* Top gloss */}
-        <rect width="100" height="20" fill="rgba(255,255,255,0.15)" />
-      </svg>
-    </div>
-  );
-}
-
-function Game2048Icon() {
-  // 4 tinted tiles in 2×2 layout — recognizable 2048 mark without the full
-  // 4×4 grid clutter at dock size. width/height = 100% so the icon scales
-  // with the dock magnification effect (fixed pixel sizes would lock the
-  // icon at 40×40 even while neighbors grow).
-  return (
-    <svg width="100%" height="100%" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
-      <rect x="0" y="0" width="40" height="40" rx="9" fill="#bbada0" />
-      <rect x="5"  y="5"  width="14" height="14" rx="2" fill="#eee4da" />
-      <rect x="21" y="5"  width="14" height="14" rx="2" fill="#ede0c8" />
-      <rect x="5"  y="21" width="14" height="14" rx="2" fill="#f2b179" />
-      <rect x="21" y="21" width="14" height="14" rx="2" fill="#f59563" />
-      <text x="12" y="15" textAnchor="middle" fontSize="7" fontWeight="800" fill="#776e65">2</text>
-      <text x="28" y="15" textAnchor="middle" fontSize="7" fontWeight="800" fill="#776e65">4</text>
-      <text x="12" y="31" textAnchor="middle" fontSize="7" fontWeight="800" fill="#f9f6f2">8</text>
-      <text x="28" y="31" textAnchor="middle" fontSize="7" fontWeight="800" fill="#f9f6f2">16</text>
-    </svg>
-  );
-}
-
-function TetrisIcon() {
-  // T-piece + L-piece shapes on dark background — instantly readable as Tetris.
-  return (
-    <svg width="100%" height="100%" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
-      <rect x="0" y="0" width="40" height="40" rx="9" fill="#1a1a2e" />
-      {/* T-piece (purple, top-left) */}
-      <rect x="4"  y="6"  width="6" height="6" rx="1" fill="#a855f7" />
-      <rect x="10" y="6"  width="6" height="6" rx="1" fill="#a855f7" />
-      <rect x="16" y="6"  width="6" height="6" rx="1" fill="#a855f7" />
-      <rect x="10" y="12" width="6" height="6" rx="1" fill="#a855f7" />
-      {/* L-piece (orange, bottom-right) */}
-      <rect x="22" y="22" width="6" height="6" rx="1" fill="#f97316" />
-      <rect x="22" y="28" width="6" height="6" rx="1" fill="#f97316" />
-      <rect x="28" y="28" width="6" height="6" rx="1" fill="#f97316" />
-      {/* I-piece teal hint (right side) */}
-      <rect x="32" y="6"  width="4" height="14" rx="1" fill="#06b6d4" />
-    </svg>
-  );
-}
-
-function SnakeIcon() {
-  // Stylized snake forming an "S" curve with a food dot. Green palette
-  // echoes the game's GitHub-dark color scheme.
-  return (
-    <svg width="100%" height="100%" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
-      <rect x="0" y="0" width="40" height="40" rx="9" fill="#0f1419" />
-      {/* Snake body — curving path */}
-      <path
-        d="M 8 14 L 18 14 L 18 22 L 26 22 L 26 30 L 32 30"
-        stroke="#238636"
-        strokeWidth="4.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+    <svg
+      data-glass-app={app}
+      aria-hidden="true"
+      viewBox="0 0 100 100"
+      width="100%"
+      height="100%"
+      textAnchor="middle"
+    >
+      <defs>
+        <linearGradient id={id + "-base"} x2=".22" y2="1">
+          <stop stopColor={top} />
+          <stop offset="1" stopColor={bottom} />
+        </linearGradient>
+        <linearGradient id={id + "-silver"} x2=".8" y2="1">
+          <stop stopColor="white" />
+          <stop offset=".43" stopColor="#e0edfd" />
+          <stop offset=".7" stopColor="#96abc8" />
+          <stop offset="1" stopColor="#fff" />
+        </linearGradient>
+        <linearGradient id={id + "-blue"} x2=".35" y2="1">
+          <stop stopColor="#63f6ff" />
+          <stop offset=".57" stopColor="#0592ff" />
+          <stop offset="1" stopColor="#0538b4" />
+        </linearGradient>
+        <linearGradient id={id + "-glass"} x2=".28" y2="1">
+          <stop stopColor="white" stopOpacity=".6" />
+          <stop offset=".2" stopColor="white" stopOpacity=".15" />
+          <stop offset=".54" stopColor="white" stopOpacity="0" />
+          <stop offset=".88" stopColor="#090947" stopOpacity=".13" />
+          <stop offset="1" stopColor="white" stopOpacity=".22" />
+        </linearGradient>
+        <clipPath id={id + "-mask"}>
+          <rect x="1" y="1" width="98" height="98" rx="24" />
+        </clipPath>
+      </defs>
+      <g clipPath={paint("mask")}>
+        <rect width="100" height="100" fill={paint("base")} />
+        {artwork()}
+        <rect width="100" height="100" fill={paint("glass")} />
+        <path d="M0 0H100V12Q73 48 0 37Z" fill="white" opacity=".075" />
+      </g>
+      <rect
+        x="2"
+        y="2"
+        width="96"
+        height="96"
+        rx="23"
         fill="none"
+        stroke={silver}
+        strokeOpacity=".57"
+        strokeWidth="2"
       />
-      {/* Head — brighter green */}
-      <circle cx="32" cy="30" r="3" fill="#3fb950" />
-      {/* Food dot */}
-      <circle cx="10" cy="30" r="2.2" fill="#f85149" />
-    </svg>
-  );
-}
-
-function MinesweeperIcon() {
-  // Single bomb on the classic gray cell — the universal minesweeper signifier.
-  // See Game2048Icon for the 100%/viewBox sizing rationale.
-  return (
-    <svg width="100%" height="100%" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
-      <rect x="0" y="0" width="40" height="40" rx="9" fill="#c0c0c0" />
-      <rect x="3" y="3" width="34" height="34" rx="1" fill="none" stroke="#fff" strokeWidth="2" />
-      {/* Bomb body */}
-      <circle cx="20" cy="22" r="9" fill="#1a1a1a" />
-      {/* Fuse + spark */}
-      <path d="M22 13 Q24 9 27 8" stroke="#1a1a1a" strokeWidth="1.4" fill="none" />
-      <circle cx="27" cy="7" r="1.6" fill="#ff5959" />
-      {/* Highlight */}
-      <circle cx="17" cy="19" r="2" fill="#666" />
     </svg>
   );
 }
@@ -666,7 +562,7 @@ function MissionControlIconDock() {
   // Three overlapping rounded rectangles meant to evoke "all windows fanned
   // out" — the visual cue real macOS Mission Control uses on its icon.
   return (
-    <svg width="40" height="40" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
+    <svg width="100%" height="100%" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <linearGradient id="mc-bg" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#3b3f47" stopOpacity="0.95" />
@@ -691,7 +587,7 @@ function LaunchpadIconDock() {
   // grid in modern). Keeping it grid-only sidesteps needing color art that
   // doesn't fit the system-tinted glass icons elsewhere.
   return (
-    <svg width="40" height="40" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
+    <svg width="100%" height="100%" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <linearGradient id="lp-bg" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#9ca3b0" stopOpacity="0.95" />
@@ -716,93 +612,6 @@ function LaunchpadIconDock() {
   );
 }
 
-function SpotifyDockIcon() {
-  return (
-    <div style={{ width: "100%", height: "100%", borderRadius: "22%", overflow: "hidden", position: "relative" }}>
-      <svg width="100%" height="100%" viewBox="0 0 100 100">
-        <defs>
-          <radialGradient id="spotBg" cx="40%" cy="30%" r="75%">
-            <stop offset="0%" stopColor="#1ed760" />
-            <stop offset="100%" stopColor="#158a3e" />
-          </radialGradient>
-        </defs>
-        <rect width="100" height="100" fill="url(#spotBg)" />
-        {/* Spotify logo: circle + 3 arcs */}
-        <circle cx="50" cy="50" r="34" fill="black" opacity="0.15" />
-        <circle cx="50" cy="50" r="32" fill="black" opacity="0.08" />
-        {/* Arc 1 — top, widest */}
-        <path d="M 26 38 Q 50 26 74 36" fill="none" stroke="black" strokeWidth="6" strokeLinecap="round" opacity="0.75" />
-        {/* Arc 2 — middle */}
-        <path d="M 29 51 Q 50 40 71 49" fill="none" stroke="black" strokeWidth="5.5" strokeLinecap="round" opacity="0.75" />
-        {/* Arc 3 — bottom, narrowest */}
-        <path d="M 33 64 Q 50 55 67 62" fill="none" stroke="black" strokeWidth="4.5" strokeLinecap="round" opacity="0.75" />
-        {/* Top gloss */}
-        <ellipse cx="42" cy="34" rx="18" ry="10" fill="white" opacity="0.18" />
-      </svg>
-    </div>
-  );
-}
-
-function ClockIcon() {
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => {
-    setNow(new Date());
-    const id = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(id);
-  }, []);
-  // Static fallback (10:10 — classic watch display angle) used during SSR / before hydration
-  const h = now ? now.getHours() % 12 : 10;
-  const m = now ? now.getMinutes() : 10;
-  const s = now ? now.getSeconds() : 0;
-  const hAngle = (h * 30 + m * 0.5) - 90;
-  const mAngle = m * 6 - 90;
-  const sAngle = s * 6 - 90;
-  const toXY = (a: number, len: number) => ({ x: _r(50 + len * Math.cos(a * Math.PI / 180)), y: _r(50 + len * Math.sin(a * Math.PI / 180)) });
-  const hEnd = toXY(hAngle, 26);
-  const mEnd = toXY(mAngle, 33);
-  const sEnd = toXY(sAngle, 35);
-  const sTail = toXY(sAngle + 180, 9);
-  return (
-    <div style={{ width: "100%", height: "100%", borderRadius: "22%", overflow: "hidden", position: "relative" }}>
-      <svg width="100%" height="100%" viewBox="0 0 100 100">
-        <defs>
-          <linearGradient id="clkBg" x1="0%" y1="0%" x2="30%" y2="100%">
-            <stop offset="0%" stopColor="#2c2c2e" />
-            <stop offset="100%" stopColor="#1a1a1c" />
-          </linearGradient>
-          <radialGradient id="clkFace" cx="40%" cy="35%" r="65%">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="100%" stopColor="#f0f0f0" />
-          </radialGradient>
-        </defs>
-        <rect width="100" height="100" fill="url(#clkBg)" />
-        {/* Bezel */}
-        <circle cx="50" cy="50" r="43" fill="rgba(255,255,255,0.12)" />
-        <circle cx="50" cy="50" r="41" fill="rgba(0,0,0,0.3)" />
-        {/* Face */}
-        <circle cx="50" cy="50" r="39" fill="url(#clkFace)" />
-        {/* Hour markers */}
-        {CLOCK_HOUR_TICKS.map((t, i) => (
-          <line key={i} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} stroke="#1c1c1e" strokeOpacity={t.isMaj ? 0.85 : 0.4} strokeWidth={t.isMaj ? 2.5 : 1.5} strokeLinecap="round" />
-        ))}
-        {/* Hour hand */}
-        <line x1="50" y1="50" x2={hEnd.x} y2={hEnd.y} stroke="#1c1c1e" strokeWidth="4.5" strokeLinecap="round" />
-        {/* Minute hand */}
-        <line x1="50" y1="50" x2={mEnd.x} y2={mEnd.y} stroke="#1c1c1e" strokeWidth="3" strokeLinecap="round" />
-        {/* Second hand */}
-        <line x1={sTail.x} y1={sTail.y} x2={sEnd.x} y2={sEnd.y} stroke="#FF3B30" strokeWidth="1.5" strokeLinecap="round" />
-        {/* Center */}
-        <circle cx="50" cy="50" r="3.5" fill="#1c1c1e" />
-        <circle cx="50" cy="50" r="1.8" fill="#FF3B30" />
-        {/* Gloss */}
-        <ellipse cx="40" cy="35" rx="14" ry="9" fill="white" opacity="0.22" />
-      </svg>
-      {/* Outer bezel highlight */}
-      <div style={{ position: "absolute", inset: 0, borderRadius: "22%", boxShadow: "inset 0 1px 2px rgba(255,255,255,0.25), inset 0 -2px 4px rgba(0,0,0,0.5)", pointerEvents: "none" }} />
-    </div>
-  );
-}
-
 // --- Dock item definitions ---
 export interface DockAppItem {
   nameKey: string;
@@ -814,23 +623,23 @@ export interface DockAppItem {
 // Exported so Launchpad can render the same set of apps without duplicating
 // icon definitions. Read-only consumer contract.
 export const dockAppItems: DockAppItem[] = [
-  { nameKey: "dock.finder",     icon: "finder.webp",         appId: "finder" },
-  { nameKey: "dock.safari",     svgIcon: <SafariIcon />,     appId: "safari" },
-  { nameKey: "dock.notes",      svgIcon: <NotesIcon />,      appId: "notes" },
-  { nameKey: "dock.textedit",   svgIcon: <TextEditIcon />,   appId: "textedit" },
-  { nameKey: "dock.terminal",   svgIcon: <TerminalIcon />,   appId: "terminal" },
-  { nameKey: "dock.calculator", svgIcon: <CalculatorIcon />, appId: "calculator" },
-  { nameKey: "dock.calendar",   svgIcon: <CalendarIcon />,   appId: "calendar" },
-  { nameKey: "dock.clock",      svgIcon: <ClockIcon />,      appId: "clock" },
-  { nameKey: "dock.settings",   svgIcon: <SettingsIcon />,   appId: "settings" },
-  { nameKey: "dock.preview",    svgIcon: <PreviewIcon />,    appId: "preview" },
-  { nameKey: "dock.vscode",     svgIcon: <VSCodeIcon />,     appId: "vscode" },
-  { nameKey: "dock.word",       svgIcon: <WordIcon />,       appId: "word" },
-  { nameKey: "dock.music",      svgIcon: <SpotifyDockIcon />, appId: "music" },
-  { nameKey: "dock.game2048",   svgIcon: <Game2048Icon />,    appId: "game2048" },
-  { nameKey: "dock.minesweeper",svgIcon: <MinesweeperIcon />, appId: "minesweeper" },
-  { nameKey: "dock.snake",      svgIcon: <SnakeIcon />,       appId: "snake" },
-  { nameKey: "dock.tetris",     svgIcon: <TetrisIcon />,      appId: "tetris" },
+  { nameKey: "dock.finder",     svgIcon: <GlassApp app="finder" />, appId: "finder" },
+  { nameKey: "dock.safari",     svgIcon: <GlassApp app="safari" />, appId: "safari" },
+  { nameKey: "dock.notes",      svgIcon: <GlassApp app="notes" />, appId: "notes" },
+  { nameKey: "dock.textedit",   svgIcon: <GlassApp app="textedit" />, appId: "textedit" },
+  { nameKey: "dock.terminal",   svgIcon: <GlassApp app="terminal" />, appId: "terminal" },
+  { nameKey: "dock.calculator", svgIcon: <GlassApp app="calculator" />, appId: "calculator" },
+  { nameKey: "dock.calendar",   svgIcon: <GlassApp app="calendar" />, appId: "calendar" },
+  { nameKey: "dock.clock",      svgIcon: <GlassApp app="clock" />, appId: "clock" },
+  { nameKey: "dock.settings",   svgIcon: <GlassApp app="settings" />, appId: "settings" },
+  { nameKey: "dock.preview",    svgIcon: <GlassApp app="preview" />, appId: "preview" },
+  { nameKey: "dock.vscode",     svgIcon: <GlassApp app="vscode" />, appId: "vscode" },
+  { nameKey: "dock.word",       svgIcon: <GlassApp app="word" />, appId: "word" },
+  { nameKey: "dock.music",      svgIcon: <GlassApp app="music" />, appId: "music" },
+  { nameKey: "dock.game2048",   svgIcon: <GlassApp app="game2048" />, appId: "game2048" },
+  { nameKey: "dock.minesweeper", svgIcon: <GlassApp app="minesweeper" />, appId: "minesweeper" },
+  { nameKey: "dock.snake",      svgIcon: <GlassApp app="snake" />, appId: "snake" },
+  { nameKey: "dock.tetris",     svgIcon: <GlassApp app="tetris" />, appId: "tetris" },
 ];
 
 const folderItemDefs = [

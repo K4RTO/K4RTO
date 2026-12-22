@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSystem } from "@/contexts/SystemContext";
 
 // ── Wallpaper palettes ──────────────────────────────────────────────────
@@ -108,6 +108,40 @@ const DEFAULT_PALETTE_KEY = "monterey-dark";
 export function Wallpaper() {
   const { wallpaper } = useSystem();
   const palette = PALETTES[wallpaper] ?? PALETTES[DEFAULT_PALETTE_KEY];
+  const tide = useRef<HTMLDivElement>(null);
+  const [simple, setSimple] = useState(false);
+  useEffect(() => {
+    const layer = tide.current;
+    if (!layer) return;
+    const motion = matchMedia("(prefers-reduced-motion: reduce), (pointer: coarse), (update: slow)");
+    const sync = () => {
+      setSimple(motion.matches || (navigator.hardwareConcurrency || 8) <= 4);
+    };
+    sync();
+    motion.addEventListener("change", sync);
+    return () => motion.removeEventListener("change", sync);
+  }, [wallpaper]);
+
+  useEffect(() => {
+    const layer = tide.current;
+    if (!layer || simple) return;
+    let frame = 0;
+    function follow(event: PointerEvent) {
+      if (frame || event.pointerType !== "mouse") return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const x = (event.clientX / innerWidth - .5) * 32;
+        const y = (event.clientY / innerHeight - .5) * 22;
+        layer!.style.translate = `${x}px ${y}px`;
+      });
+    }
+    window.addEventListener("pointermove", follow);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("pointermove", follow);
+      layer.style.removeProperty("translate");
+    };
+  }, [wallpaper, simple]);
 
   // Per-session randomization — each blob's position, size, and animation
   // phase get jittered so two visits never look identical. Lives in state
@@ -141,6 +175,7 @@ export function Wallpaper() {
     <div
       className="wp-stage absolute inset-0 overflow-hidden"
       data-palette={wallpaper}
+      data-simple={simple || undefined}
       style={{ background: palette.base }}
       aria-hidden
     >
@@ -174,7 +209,10 @@ export function Wallpaper() {
         />
       ))}
       {wallpaper === DEFAULT_PALETTE_KEY && (
-        <div className="tide"><div /></div>
+        <>
+          <div className="tide" ref={tide}><div /></div>
+          <div className="tide-grain" />
+        </>
       )}
       {/* Subtle vignette — pulls focus to center and adds depth without */}
       {/* darkening the whole frame. Sits above blobs so the corners feel cooler. */}
