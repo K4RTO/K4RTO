@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef } from "react";
 
+import { useT } from "@/contexts/SystemContext";
 import { createPortal } from "react-dom";
 
 export interface MenuItem {
@@ -9,6 +10,7 @@ export interface MenuItem {
   action?: () => void;
   shortcut?: string;
   disabled?: boolean;
+  reason?: string;
   separator?: boolean;
 }
 
@@ -31,6 +33,7 @@ export function moveMenuFocus(e: React.KeyboardEvent<HTMLDivElement>) {
 }
 
 export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -68,6 +71,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
   // Mount outside transformed Dock and window ancestors so x/y remain viewport coordinates.
   return createPortal(
     <div
+      role="menu"
       ref={ref}
       onKeyDown={moveMenuFocus}
       className="system-popover menu-list fixed z-[99999] min-w-[220px] select-none"
@@ -79,6 +83,8 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
         <button
           key={i}
           type="button"
+          role="menuitem"
+          title={item.disabled || !item.action ? item.reason ?? t("menu.notAvailable") : undefined}
           disabled={!!item.disabled || !item.action}
           onClick={e => {
             e.stopPropagation();

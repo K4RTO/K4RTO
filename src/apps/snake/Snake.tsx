@@ -210,7 +210,7 @@ export default function Snake(_props: AppComponentProps) {
       if (!active || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target instanceof HTMLElement && (e.target.isContentEditable ||
           e.target.matches("input, textarea, select") || (e.key === " " && e.target.closest("button")))) return;
-      if (document.querySelector("[data-overlay],.menu-list")) return;
+      if (document.querySelector("[data-overlay],.menu-list,dialog[open]")) return;
       const k = e.key.toLowerCase();
       let dir: Direction | null = null;
       if (e.key === "ArrowUp" || k === "w") dir = "up";
@@ -248,7 +248,7 @@ export default function Snake(_props: AppComponentProps) {
         {stage ? <span style={{marginRight:"auto", fontSize:12}}>{zh ? "避开岩石" : "Avoid rocks"}</span> :
         <button disabled={status !== "ready" && !finished} aria-pressed={wrap}
           onClick={() => setWrap(!wrap)}>{t(wrap ? "snake.wrap" : "snake.classic")}</button>}
-        {status === "playing" && <button onClick={() => setStatus("paused")}>{t("game.pause")}</button>}
+        {status === "playing" && <button data-game-control="pause" onClick={() => setStatus("paused")}>{t("game.pause")}</button>}
         {status !== "ready" && <button onClick={() => newGame(true)}>{t("snake.newGame")}</button>}
       </section>
       <div className="snake-stage">
@@ -295,7 +295,7 @@ export default function Snake(_props: AppComponentProps) {
         {status !== "playing" && !(stage && finished) && <div className="snake-prompt">
           <strong>{t(finished ? status === "won" ? "snake.won" : "snake.gameOver" : status === "ready" ? "snake.goal" : "snake.paused")}</strong>
           {finished && <span>{t("snake.score")} · {score}</span>}
-          <button onClick={() => finished ? newGame() : setStatus("playing")}>
+          <button data-game-control={finished ? undefined : status === "ready" ? "start" : "resume"} onClick={() => finished ? newGame() : setStatus("playing")}>
             {t(finished ? "snake.tryAgain" : status === "ready" ? "game.start" : "game.resume")}
           </button>
         </div>}

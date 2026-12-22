@@ -117,6 +117,14 @@ function formatDuration(ms: number) {
   return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, "0")).join(":");
 }
 
+function nextAlarm(time: string, stamp: number) {
+  const [hour, minute] = time.split(":").map(Number);
+  const date = new Date(stamp);
+  date.setHours(hour, minute, 0, 0);
+  if (date.getTime() <= stamp) date.setDate(date.getDate() + 1);
+  return date.getTime();
+}
+
 export default function Clock({ windowId }: AppComponentProps) {
   const t = useT();
   const { lang } = useSystem();
@@ -124,6 +132,9 @@ export default function Clock({ windowId }: AppComponentProps) {
   const zh = lang === "zh";
   const [view, setView] = useState("world");
   const [now, setNow] = useState(Date.now);
+  const [alarmTime, setAlarmTime] = useState("07:00");
+  const [alarm, setAlarm] = useState<number | null>(null);
+  const ringing = alarm !== null && now >= alarm;
   const [started, setStarted] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [laps, setLaps] = useState<number[]>([]);
@@ -140,6 +151,7 @@ export default function Clock({ windowId }: AppComponentProps) {
     return () => clearInterval(id);
   }, [fast, view]);
   useAppMenuListener("clock", ({ type }) => {
+    if (type === "view-alarm") setView("alarm");
     if (type === "view-world") setView("world");
     if (type === "view-stopwatch") setView("stopwatch");
     if (type === "view-timer") setView("timer");
@@ -160,24 +172,42 @@ export default function Clock({ windowId }: AppComponentProps) {
         animation: "fadeIn 0.2s ease",
       }}
     >
-      {/* Header */}
-      <div
-        className="glass-surface glass-thin sticky top-0 px-6 py-3 flex items-center"
-        style={{ borderRadius: 0, boxShadow: "inset 0 -1px 0 rgba(255,255,255,0.08)", zIndex: 10 }}
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="mr-2 opacity-70">
-          <circle cx="12" cy="12" r="10" stroke="white" strokeWidth="1.5" />
-          <path d="M12 6v6l4 2" stroke="white" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-        {["world", "stopwatch", "timer"].map(id => (
-          <button key={id} aria-pressed={view === id} className="rounded-lg px-3 py-1 text-sm aria-pressed:bg-white/20" onClick={() => setView(id)}>
-            {t(id === "world" ? "clock.worldClock" : "menu.clock." + id)}
-          </button>
-        ))}
-      </div>
-      {finished && <button aria-live="assertive" className="w-full bg-orange-400 py-2 text-black" onClick={() => setDeadline(null)}>
-        {zh ? "计时结束 · 关闭" : "Time’s up · Dismiss"}
-      </button>}
+      {/* Keep alerts in view even when the city list is scrolled. */}
+      <header className="sticky top-0 z-10">
+        <div
+          className="glass-surface glass-thin px-6 py-3 flex items-center"
+          style={{ borderRadius: 0, boxShadow: "inset 0 -1px 0 rgba(255,255,255,0.08)", zIndex: 10 }}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="mr-2 opacity-70">
+            <circle cx="12" cy="12" r="10" stroke="white" strokeWidth="1.5" />
+            <path d="M12 6v6l4 2" stroke="white" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+          {["world", "alarm", "stopwatch", "timer"].map(id => (
+            <button key={id} aria-pressed={view === id} className="rounded-lg px-3 py-1 text-sm aria-pressed:bg-white/20" onClick={() => setView(id)}>
+              {t(id === "world" ? "clock.worldClock" : "menu.clock." + id)}
+            </button>
+          ))}
+        </div>
+        {ringing && <div role="alert" className="flex items-center justify-center gap-4 bg-orange-400 py-2 text-black">
+          {t("menu.clock.alarm")} · {alarmTime}
+          <button className="rounded-full bg-black/10 px-3" onClick={() => setAlarm(null)}>{zh ? "关闭" : "Dismiss"}</button>
+        </div>}
+        {finished && <button aria-live="assertive" className="w-full bg-orange-400 py-2 text-black" onClick={() => setDeadline(null)}>
+          {zh ? "计时结束 · 关闭" : "Time’s up · Dismiss"}
+        </button>}
+      </header>
+      {view === "alarm" && (
+        <div className="flex flex-col items-center gap-5 py-8">
+          <input type="time" className="rounded-xl bg-white/10 p-3 text-4xl tabular-nums [color-scheme:dark]"
+            aria-label={t("menu.clock.alarm")} value={alarmTime} disabled={alarm !== null} onChange={e => setAlarmTime(e.target.value)} />
+          {alarm !== null && <output>{new Date(alarm).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}</output>}
+          {!ringing && <button className={control} disabled={!alarmTime}
+            onClick={() => setAlarm(alarm === null ? nextAlarm(alarmTime, Date.now()) : null)}>
+            {alarm === null ? zh ? "设置闹钟" : "Set alarm" : zh ? "取消闹钟" : "Cancel alarm"}
+          </button>}
+          <small className="text-white/60">{zh ? "一次性闹钟 · 仅在时钟打开时显示视觉提醒" : "One-time visual alert while Clock is open"}</small>
+        </div>
+      )}
       {view === "timer" && (
         <div className="flex flex-col items-center gap-5 py-8">
           <label>{zh ? "秒" : "Seconds"} <input className="w-24 rounded-md bg-white/10 p-1" type="number" min="1" max="86400" value={seconds}

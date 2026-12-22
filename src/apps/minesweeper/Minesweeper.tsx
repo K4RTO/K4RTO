@@ -242,7 +242,6 @@ export default function Minesweeper(_props: AppComponentProps) {
     <div
       className="h-full flex flex-col select-none overflow-hidden"
       style={{ position: "relative", background: "linear-gradient(145deg,#ebfafc,#b2d0df)", padding: 8, gap: 8 }}
-      onContextMenu={(e) => e.preventDefault()}
     >
       <GamePanel appId="minesweeper" level={level} onLevel={n => reset(n)}
         goal={zh ? `探明安全格 ${progress}` : `Safe cells ${progress}`}
@@ -266,7 +265,7 @@ export default function Minesweeper(_props: AppComponentProps) {
             {t(`minesweeper.diff.${d}`)}
           </button>
         ))}
-        <button className="mine-flag" aria-pressed={flagMode} onClick={() => setFlagMode(!flagMode)}>
+        <button data-game-control="flag" disabled={status === "won" || status === "lost"} className="mine-flag" aria-pressed={flagMode} onClick={() => setFlagMode(!flagMode)}>
           ⚑ {t("game.flag")}
         </button>
       </div>
@@ -426,6 +425,20 @@ function CellButton({ cell, size, label, onReveal, onFlag }: CellButtonProps) {
   return (
     <button
       aria-label={label}
+      onKeyDown={e => {
+        if (e.altKey || e.metaKey || e.ctrlKey || e.nativeEvent.isComposing) return;
+        const row = e.currentTarget.parentElement;
+        const cells = row?.parentElement;
+        if (!row || !cells) return;
+        if (e.key.toLowerCase() === "f") { e.preventDefault(); onFlag(); return; }
+        const x = Array.from(row.children).indexOf(e.currentTarget);
+        const y = Array.from(cells.children).indexOf(row);
+        const dx = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+        const dy = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+        if (!dx && !dy) return;
+        e.preventDefault();
+        (cells.children[y + dy]?.children[x + dx] as HTMLButtonElement | undefined)?.focus();
+      }}
       onClick={onReveal}
       onContextMenu={(e) => { e.preventDefault(); onFlag(); }}
       className={className}

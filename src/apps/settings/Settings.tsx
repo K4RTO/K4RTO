@@ -1,7 +1,7 @@
 "use client";
 
 import { useAppMenuListener } from "@/lib/menubar/appMenu";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { AppComponentProps } from "@/apps/registry";
 import { useSystem, useT } from "@/contexts/SystemContext";
@@ -396,6 +396,7 @@ function supported(pane: Pane) {
 
 export default function Settings({ windowId }: AppComponentProps) {
   const t = useT();
+  const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [history, setHistory] = useState<PaneId[]>(["general"]);
   const [index, setIndex] = useState(0);
@@ -409,6 +410,15 @@ export default function Settings({ windowId }: AppComponentProps) {
   const toggle = () => setSidebar(v => !v);
   useAppMenuListener("settings", ({ type }) => {
     if (type === "toggle-sidebar") toggle();
+    if (type === "find") {
+      setSidebar(true);
+      requestAnimationFrame(() => { search.current?.focus(); search.current?.select(); });
+    }
+    if (type === "back" && index > 0) setIndex(index - 1);
+    if (type === "forward" && index + 1 < history.length) setIndex(index + 1);
+    if (type === "show-general") navigate("general");
+    if (type === "show-appearance") navigate("appearance");
+    if (type === "show-wallpaper") navigate("wallpaper");
   }, windowId);
 
   const panes: Pane[] = [
@@ -441,12 +451,12 @@ export default function Settings({ windowId }: AppComponentProps) {
   const matches = panes.filter(p => [p.id, t(p.labelKey), terms[p.id]].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
-    <div className="flex h-full overflow-hidden" style={{ backgroundColor: "rgba(29,32,42,.84)", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
+    <div data-can-back={index > 0} data-can-forward={index + 1 < history.length} className="flex h-full overflow-hidden" style={{ backgroundColor: "rgba(29,32,42,.84)", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
       {sidebar && <aside className="flex-shrink-0 overflow-y-auto pt-4 pb-5" style={{ width: 252, backgroundColor: "rgba(10,18,34,.45)", borderRight: "1px solid rgba(255,255,255,0.11)" }}>
         <div className="px-5 pb-4">
           <div className="h-10 flex items-center gap-3 px-4 rounded-full" style={{ backgroundColor: "rgba(255,255,255,0.08)" }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7.5" /><path d="M20 20l-3.8-3.8" /></svg>
-            <input type="search" aria-label={t("settings.search")} placeholder={t("settings.search")}
+            <input ref={search} type="search" aria-label={t("settings.search")} placeholder={t("settings.search")}
               className="min-w-0 w-full text-[14px] text-white placeholder:text-white/65"
               value={query} onChange={e => setQuery(e.target.value)}
               onKeyDown={e => {

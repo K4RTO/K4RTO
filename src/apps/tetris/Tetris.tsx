@@ -347,7 +347,7 @@ export default function Tetris(_props: AppComponentProps) {
       if (!active || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target instanceof HTMLElement && (e.target.isContentEditable ||
           e.target.matches("input, textarea, select") || (e.key === " " && e.target.closest("button")))) return;
-      if (document.querySelector("[data-overlay],.menu-list")) return;
+      if (document.querySelector("[data-overlay],.menu-list,dialog[open]")) return;
       if (e.key === " " || e.key === "p" || e.key === "P") {
         if (statusRef.current === "playing") { e.preventDefault(); setStatus("paused"); return; }
         if (statusRef.current === "paused")  { e.preventDefault(); setStatus("playing"); return; }
@@ -463,8 +463,8 @@ export default function Tetris(_props: AppComponentProps) {
           <button disabled={status !== "playing"} aria-label={t("game.moveLeft")} onClick={() => tryMove(-1, 0)}>←</button>
           <button disabled={status !== "playing"} aria-label={t("game.rotate")} onClick={() => rotate("cw")}>↻</button>
           <button disabled={status !== "playing"} aria-label={t("game.moveRight")} onClick={() => tryMove(1, 0)}>→</button>
-          <button disabled={status !== "playing"} onClick={hardDrop}>{t("game.drop")}</button>
-          <button disabled={status === "over" || status === "won"} onClick={() => setStatus(status === "playing" ? "paused" : "playing")}>
+          <button data-game-control="drop" disabled={status !== "playing"} onClick={hardDrop}>{t("game.drop")}</button>
+          <button data-game-control={status === "paused" ? "resume" : "pause"} disabled={status === "over" || status === "won"} onClick={() => setStatus(status === "playing" ? "paused" : "playing")}>
             {t(status === "playing" ? "game.pause" : "game.resume")}
           </button>
         </div>

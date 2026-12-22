@@ -68,6 +68,10 @@ export default function Word({ windowId }: AppComponentProps) {
   const handleSave = useCallback(() => {
     if (!fs) return;
     let path = filePath || savedPath;
+    const original = path && fs.getEntry(path);
+    if (original && (original.metadata?.readonly || original.metadata?.system || original.type !== "file" || original.content.startsWith("__public:"))) {
+      return window.alert(zh ? "只读文档" : "Read-only document");
+    }
     if (!path) {
       const name = window.prompt(zh ? "文档名" : "Document name", fileName)?.trim();
       if (!name) return;
@@ -81,8 +85,27 @@ export default function Word({ windowId }: AppComponentProps) {
     setModified(false);
   }, [fs, filePath, content, savedPath, zh, dispatch, windowId, fileName]);
 
+  function printDocument() {
+    if (!content.trim()) return;
+    const frame = document.createElement("iframe");
+    frame.title = t("menu.file.print");
+    frame.style.cssText = "position:fixed;width:0;height:0;border:0";
+    document.body.append(frame);
+    const page = frame.contentDocument;
+    const target = frame.contentWindow;
+    if (!page || !target) { frame.remove(); return; }
+    // Only plain text is copied. Pasted markup, external resources and the desktop stay out.
+    page.body.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;font-family:Georgia,serif;line-height:1.7";
+    page.body.style.fontSize = fontSize + "px";
+    page.body.textContent = content;
+    target.addEventListener("afterprint", () => frame.remove(), { once: true });
+    window.setTimeout(() => frame.remove(), 60000);
+    target.print();
+  }
+
   useAppMenuListener("word", ({ type }) => {
     if (type === "save") handleSave();
+    if (type === "print") printDocument();
     if (type === "find") { search.current?.focus(); search.current?.select(); }
   }, windowId);
 
@@ -135,7 +158,8 @@ export default function Word({ windowId }: AppComponentProps) {
   function ribbonBtn(active: boolean, onClick: () => void, icon: React.ReactNode, title: string) {
     return (
       <button
-        onMouseDown={e => { e.preventDefault(); onClick(); }}
+        onMouseDown={e => e.preventDefault()}
+        onClick={onClick} aria-pressed={active}
         title={title}
         className="flex items-center justify-center rounded"
         style={{
@@ -156,7 +180,7 @@ export default function Word({ windowId }: AppComponentProps) {
 
   return (
     <div
-      className="flex flex-col h-full overflow-hidden"
+      data-can-print={!!content.trim()} className="flex flex-col h-full overflow-hidden"
       style={{ backgroundColor: "#f0f0f0", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}
     >
       {/* Title bar supplement */}
@@ -172,6 +196,7 @@ export default function Word({ windowId }: AppComponentProps) {
           onKeyDown={e => { if (e.key === "Enter") findNext(); }}
           className="rounded bg-white/15 px-2 py-1 text-white text-xs w-32" placeholder={t("menu.edit.find")} />
         <button disabled={!query} className="mx-2 text-white disabled:opacity-40" onClick={findNext} title={t("menu.edit.find")}>↓</button>
+        <button disabled={!content.trim()} onClick={printDocument} className="mr-3 text-xs text-white disabled:opacity-40">{t("menu.file.print").replace(/…$/, "")}</button>
         <button disabled={!fs}
           onClick={handleSave}
           className="flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px]"
@@ -189,13 +214,13 @@ export default function Word({ windowId }: AppComponentProps) {
         {/* Font size */}
         <div className="flex items-center gap-1 mr-2">
           <button
-            onMouseDown={e => { e.preventDefault(); setFontSize(s => Math.max(8, s - 1)); }}
+            onMouseDown={e => e.preventDefault()} onClick={() => setFontSize(s => Math.max(8, s - 1))} disabled={fontSize === 8}
             className="w-5 h-6 flex items-center justify-center rounded text-[14px]"
             style={{ color: "#2c2c2c", backgroundColor: "transparent" }}
           >−</button>
           <span className="text-[12px] w-6 text-center" style={{ color: "#2c2c2c" }}>{fontSize}</span>
           <button
-            onMouseDown={e => { e.preventDefault(); setFontSize(s => Math.min(36, s + 1)); }}
+            onMouseDown={e => e.preventDefault()} onClick={() => setFontSize(s => Math.min(36, s + 1))} disabled={fontSize === 36}
             className="w-5 h-6 flex items-center justify-center rounded text-[14px]"
             style={{ color: "#2c2c2c", backgroundColor: "transparent" }}
           >+</button>

@@ -28,15 +28,20 @@ export function GamePanel({ appId, level, onLevel, goal, result }: GamePanelProp
     return () => peers.forEach(el => { el.inert = false; });
   }, [result, level]);
 
+  const panel = useRef<HTMLDivElement>(null);
   const restart = zh ? "重新开始" : "Restart";
   useAppMenuListener(appId, ({ type, payload }) => {
+    if (["start","pause","resume","undo","drop","flag"].includes(type)) {
+      const button = panel.current?.parentElement?.querySelector<HTMLButtonElement>(`button[data-game-control="${type}"]:enabled`);
+      if (button && !button.closest("[inert]")) button.click();
+    }
     if (type === "restart") onLevel(level);
     if (type === "stage" && typeof payload?.level === "number" && labels[payload.level]) onLevel(payload.level);
   });
 
   return (
     <>
-      <div className="stage-bar" data-level={level} onContextMenu={e => {
+      <div ref={panel} className="stage-bar" data-level={level} onContextMenu={e => {
         e.preventDefault();
         e.stopPropagation();
         setMenu({ x: e.clientX, y: e.clientY });

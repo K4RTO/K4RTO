@@ -9,6 +9,7 @@ import { useProcesses } from "@/contexts/ProcessContext";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import { AppIcon, ToolIcon } from "@/components/shared/AppIcon";
 import { planOpenFile } from "@/services/app-manager";
+import type { FsEntry } from "@/lib/filesystem/types";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -69,6 +70,40 @@ interface FileEntry {
   kind: string;
   date: string;
   fullPath: string;
+}
+
+function validName(name: string) {
+  return !!name && name.length <= 255 && !name.startsWith(".") && name === name.trim()
+    && !/[\\/:]/.test(name) && !Array.from(name).some(c => c.charCodeAt(0) < 32);
+}
+
+function editable(entry: FsEntry | null | undefined) {
+  const m = entry?.metadata;
+  return !!entry && !m?.readonly && !m?.system && !m?.hidden && !m?.bundleId && m?.kind !== "Application"
+    && !entry.name.endsWith(".app") && !entry.content.startsWith("__public:");
+}
+
+function isText(entry: FsEntry | null | undefined) {
+  if (!entry || entry.type !== "file" || entry.content.startsWith("__public:")) return false;
+  const mime = entry.metadata?.mime;
+  return mime ? mime.startsWith("text/") || mime === "application/json" : /\.(txt|md|json|js|jsx|ts|tsx|css|html|csv)$/i.test(entry.name);
+}
+
+function copyName(name: string, exists: (name: string) => boolean, suffix: string) {
+  if (!exists(name)) return name;
+  const dot = name.lastIndexOf(".");
+  const base = (dot > 0 ? name.slice(0, dot) : name) + " " + suffix;
+  const ext = dot > 0 ? name.slice(dot) : "";
+  let candidate = base + ext;
+  for (let n = 2; exists(candidate); n++) candidate = base + " " + n + ext;
+  return candidate;
+}
+
+// Share a reference between Finder windows without copying content to the OS clipboard.
+let copiedEntry: FsEntry | null = null;
+function subscribeClipboard(refresh: () => void) {
+  window.addEventListener("finderClipboardChanged", refresh);
+  return () => window.removeEventListener("finderClipboardChanged", refresh);
 }
 
 // ── Sidebar VFS paths ──────────────────────────────────────────────────────
@@ -409,7 +444,48 @@ export default function Finder({ windowId }: AppComponentProps) {
 
   const [sidebar, setSidebar] = useState(true);
   const [statusBar, setStatusBar] = useState(true);
-  const canCreate = !!fs && /^\/Users\/guest(?:\/|$)/.test(currentPath) && !currentPath.includes("/.Trash") && !specialView;
+  const [pathBar, setPathBar] = useState(true);
+  const [preview, setPreview] = useState(false);
+  const zh = lang === "zh";
+  const clipboard = React.useSyncExternalStore(subscribeClipboard, () => copiedEntry, () => null);
+  const dir = fs?.getEntry(currentPath);
+  const canCreate = dir?.type === "dir" && editable(dir) && /^\/Users\/guest(?:\/|$)/.test(currentPath)
+    && !currentPath.includes("/.") && !specialView;
+  const selection = files.find(f => f.name === selectedFile);
+  const entry = selection && fs?.getEntry(selection.fullPath);
+  const canPaste = !!clipboard && canCreate && fs?.getEntry(clipboard.path) === clipboard && editable(clipboard) && isText(clipboard);
+  // VFS rename moves only one entry. Never detach a folder from its descendants.
+  const canRename = canCreate && !!entry && entry.type === "file" && editable(entry) && !selection?.appId;
+  const canCopy = canRename && isText(entry) && validName(entry.name);
+  const renameLabel = zh ? "重命名" : "Rename";
+  function fileAction(type: string) {
+    if (!fs || !canCreate) return;
+    if (type === "rename" && canRename && entry) {
+      const name = window.prompt(renameLabel, entry.name)?.trim();
+      if (name === undefined || name === entry.name) return;
+      const path = currentPath + "/" + name;
+      if (!validName(name) || /\.app$/i.test(name) || fs.exists(path)) {
+        window.alert(zh ? "名称无效或已存在。" : "Invalid name or an item already exists.");
+        return;
+      }
+      fs.rename(entry.path, path);
+      setSearchQuery("");
+    }
+    if (type === "copy" && canCopy && entry) {
+      copiedEntry = entry;
+      window.dispatchEvent(new Event("finderClipboardChanged"));
+    }
+    const source = type === "paste" && canPaste ? clipboard : type === "duplicate" && canCopy ? entry : null;
+    if (source) {
+      const name = copyName(source.name, n => fs.exists(currentPath + "/" + n), zh ? "副本" : "copy");
+      if (!validName(name)) {
+        window.alert(zh ? "文件名过长。" : "File name is too long.");
+        return;
+      }
+      fs.writeFile(currentPath + "/" + name, source.content);
+      setSearchQuery("");
+    }
+  }
   const createFolder = useCallback(() => {
     if (!canCreate || !fs) return;
     const base = currentPath + "/" + t("menu.file.newFolder");
@@ -432,6 +508,14 @@ export default function Finder({ windowId }: AppComponentProps) {
       if (type === "find") setSearchOpen(true);
       if (type === "sidebar") setSidebar(v => !v);
       if (type === "status") setStatusBar(v => !v);
+      if (type === "togglePathBar") setPathBar(v => !v);
+      if (type === "togglePreview" && !specialView) setPreview(v => !v);
+      if (["copy", "paste", "duplicate", "rename"].includes(type)) fileAction(type);
+      if (type === "goToFolder") {
+        const target = window.prompt(t("menu.go.goToFolder"), currentPath)?.trim().replace(/([^/])\/+$/, "$1") || "";
+        if (target && fs?.getEntry(target)?.type === "dir") navigateTo(target);
+        else if (target) window.alert(lang === "zh" ? "找不到文件夹" : "Folder not found");
+      }
       if (type === "up" && currentPath !== "/") navigateTo(currentPath.slice(0, currentPath.lastIndexOf("/")) || "/");
       if (type === "goBack")              goBack();
       if (type === "goForward")           goForward();
@@ -440,7 +524,7 @@ export default function Finder({ windowId }: AppComponentProps) {
     };
     window.addEventListener("finderMenuAction", handler);
     return () => window.removeEventListener("finderMenuAction", handler);
-  }, [goBack, goForward, navigateTo, windowId, files, selectedFile, openFile, createFolder, currentPath, fs]);
+  });
 
   // Context menu for file rows
   const openCtxMenu = useCallback((e: React.MouseEvent, file: FileEntry) => {
@@ -464,7 +548,7 @@ export default function Finder({ windowId }: AppComponentProps) {
       // Focused window = last entry in windowOrder (top of z-stack).
       const order = wm.state.windowOrder;
       const focusedId = order.findLast(id => wm.state.windows.get(id)?.status !== "minimized");
-      if (focusedId !== windowId || e.defaultPrevented || document.querySelector("[data-overlay],.menu-list")) return;
+      if (focusedId !== windowId || e.defaultPrevented || document.querySelector("[data-overlay],.menu-list,dialog[open]")) return;
       if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches("input,textarea"))) return;
       if (!(e.metaKey || e.ctrlKey)) return;
       if (e.key !== "Backspace" && e.key !== "Delete") return;
@@ -485,12 +569,13 @@ export default function Finder({ windowId }: AppComponentProps) {
     return () => document.removeEventListener("keydown", onKey);
   }, [fs, selectedFile, files, inTrash, t, loadDir, currentPath, wm.state, windowId]);
 
-  const buildCtxItems = useCallback((file: FileEntry): MenuItem[] => {
+  function buildCtxItems(file: FileEntry): MenuItem[] {
     const items: MenuItem[] = [
       { label: t("finder.ctx.open"), action: () => openFile(file) },
     ];
     if (file.type === "file" && !file.appId) {
-      items.push({ label: t("finder.ctx.openWithTextEdit"), action: () => launch("textedit", { filePath: file.fullPath, fileName: file.name }) });
+      const source = fs?.getEntry(file.fullPath);
+      items.push({ label: t("finder.ctx.openWithTextEdit"), disabled: !editable(source) || !isText(source), action: () => launch("textedit", { filePath: file.fullPath, fileName: file.name }) });
     }
     items.push(
       { separator: true },
@@ -529,7 +614,8 @@ export default function Finder({ windowId }: AppComponentProps) {
       );
     } else {
       items.push(
-        { label: t("finder.ctx.duplicate"), disabled: true },
+        { label: renameLabel, disabled: !canRename, action: () => fileAction("rename") },
+        { label: t("finder.ctx.duplicate"), disabled: !canCopy, action: () => fileAction("duplicate") },
         {
           label: t("finder.ctx.moveToTrash"),
           disabled: !!file.appId || !!fs?.getEntry(file.fullPath)?.metadata?.readonly,
@@ -544,10 +630,10 @@ export default function Finder({ windowId }: AppComponentProps) {
 
     items.push(
       { separator: true },
-      { label: t("finder.ctx.copy", { name: file.name }), disabled: true },
+      { label: t("finder.ctx.copy", { name: file.name }), disabled: !canCopy, action: () => fileAction("copy") },
     );
     return items;
-  }, [t, openFile, fs, loadDir, currentPath, inTrash]);
+  }
 
   // Filter by search query first (when search bar is open) — case-insensitive
   // substring match on file name. Empty query = no filter.
@@ -624,6 +710,8 @@ export default function Finder({ windowId }: AppComponentProps) {
 
   return (
     <div data-back={canGoBack} data-forward={canGoForward} data-selected-file={!!selectedFile}
+      data-rename={canRename} data-copy={canCopy} data-duplicate={canCopy} data-paste={canPaste}
+      data-path-bar={pathBar} data-preview={preview} data-can-preview={!specialView}
       data-can-trash={!inTrash && files.some(f => f.name === selectedFile && !f.appId && !fs?.getEntry(f.fullPath)?.metadata?.readonly)} data-create={canCreate} data-sidebar={sidebar} data-status={statusBar} data-path={currentPath} className="finder-glass-app flex flex-col h-full" style={{ color: "rgba(255,255,255,0.86)", animation: "fadeIn 0.2s ease" }}>
       {/* ── Toolbar ── */}
       <div className="finder-toolbar-glass flex items-center gap-2 px-5 h-[52px] flex-shrink-0 select-none">
@@ -651,7 +739,7 @@ export default function Finder({ windowId }: AppComponentProps) {
               const onClick = () => {
                 if (i === 0) return; // "Macintosh HD" — no nav target
                 if (isLast) return;  // already there
-                const parts = pathSegments.slice(1, i + 1);
+                const parts = currentPath.split("/").slice(1, i + 1);
                 navigateTo("/" + parts.join("/"));
               };
               // Last segment gets `flex-shrink` + `min-w-0` so it can shrink without
@@ -741,15 +829,15 @@ export default function Finder({ windowId }: AppComponentProps) {
         </div>
 
         {/* Right actions */}
-        {[<ShareIcon />, <TagIcon />, <MoreIcon />].map((icon, i) => (
-          <button key={i} className="w-8 h-8 rounded-full flex items-center justify-center"
-            style={{ color: "rgba(255,255,255,0.55)", backgroundColor: "rgba(255,255,255,0.07)" }}
-            disabled
-            title={t("finder.toolbar.comingSoon")}
-          >
-            {icon}
-          </button>
-        ))}
+        <button className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+          aria-label={zh ? "更多" : "More"} aria-haspopup="menu"
+          style={{ backgroundColor: "rgba(255,255,255,0.1)" }}
+          onClick={e => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            setCtxMenu({ x: rect.left, y: rect.bottom, file: selection });
+          }}>
+          <MoreIcon />
+        </button>
 
         {/* Search — toggles between icon button and inline input */}
         {searchOpen ? (
@@ -761,7 +849,7 @@ export default function Finder({ windowId }: AppComponentProps) {
             <input
               autoFocus
               value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
+              onChange={e => { setSelectedFile(null); setSearchQuery(e.target.value); }}
               onKeyDown={e => { if (e.key === "Escape") { setSearchQuery(""); setSearchOpen(false); } }}
               placeholder={t("finder.searchPlaceholder")}
               className="flex-1 outline-none bg-transparent text-[12px]"
@@ -930,7 +1018,15 @@ export default function Finder({ windowId }: AppComponentProps) {
           )}
 
           {/* ── Path Bar ── */}
-          <div hidden={!statusBar} className="finder-bottom-glass flex items-center gap-1 h-7 flex-shrink-0 text-[11px] select-none overflow-hidden"
+          {preview && !specialView && (
+            <aside className="finder-bottom-glass px-4 py-2 text-xs overflow-auto shrink-0" style={{ maxHeight: "32%" }}>
+              {selection ? <>
+                <strong>{selection.name}</strong> · {selection.kind} · {selection.size} · {selection.date}
+                {entry && isText(entry) && <pre className="whitespace-pre-wrap break-all mt-1">{entry.content.slice(0, 2048)}{entry.content.length > 2048 && "…"}</pre>}
+              </> : zh ? "选择项目以预览" : "Select an item to preview"}
+            </aside>
+          )}
+          <div hidden={!pathBar || !!specialView} className="finder-bottom-glass flex items-center gap-1 h-7 flex-shrink-0 text-[11px] select-none overflow-hidden"
             style={{ padding: "0 20px", borderTop: "1px solid rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.4)" }}>
             {pathSegments.map((seg, i, arr) => (
               <span key={`${seg}-${i}`} className="flex items-center gap-1 flex-shrink-0">
@@ -940,7 +1036,7 @@ export default function Finder({ windowId }: AppComponentProps) {
                   onClick={() => {
                     if (i === 0) return;                  // Macintosh HD
                     if (i === arr.length - 1) return;     // already on this dir — don't duplicate history
-                    const parts = pathSegments.slice(1, i + 1); // skip "Macintosh HD"
+                    const parts = currentPath.split("/").slice(1, i + 1);
                     navigateTo("/" + parts.join("/"));
                   }}
                 >
@@ -961,6 +1057,11 @@ export default function Finder({ windowId }: AppComponentProps) {
               </>
             )}
           </div>
+          {statusBar && !specialView && (
+            <div className="finder-bottom-glass text-center text-[11px] py-1 shrink-0">
+              {zh ? `共 ${sortedFiles.length} 项` : `${sortedFiles.length} item${sortedFiles.length === 1 ? "" : "s"}`}
+            </div>
+          )}
         </div>
       </div>
 
@@ -969,12 +1070,17 @@ export default function Finder({ windowId }: AppComponentProps) {
         <ContextMenu
           x={ctxMenu.x}
           y={ctxMenu.y}
-          items={ctxMenu.file ? buildCtxItems(ctxMenu.file) : [
+          items={[
+            ...(ctxMenu.file && selection === ctxMenu.file ? buildCtxItems(ctxMenu.file) : []),
+            { label: t("menu.edit.paste"), disabled: !canPaste, action: () => fileAction("paste") },
+            { separator: true },
             { label: t("menu.file.newFolder"), disabled: !canCreate, action: createFolder },
             { label: t("menu.edit.find"), action: () => setSearchOpen(true) },
             { separator: true },
             { label: t("menu.view.asIcons"), action: () => setViewMode("icons") },
             { label: t("menu.view.asList"), action: () => setViewMode("list") },
+            { label: pathBar ? (zh ? "隐藏路径栏" : "Hide Path Bar") : t("menu.view.showPathBar"), action: () => setPathBar(v => !v) },
+            { label: preview ? (zh ? "隐藏预览" : "Hide Preview") : t("menu.view.showPreview"), disabled: !!specialView, action: () => setPreview(v => !v) },
           ]}
           onClose={() => setCtxMenu(null)}
         />

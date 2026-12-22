@@ -186,8 +186,7 @@ function FormatToolbar({ editorRef, disabled, pinnedLabel, t }: FormatToolbarPro
     height: 26,
     cursor: disabled ? "default" : "pointer",
   };
-  // onMouseDown (not onClick) so the editor doesn't lose focus when the
-  // button is pressed — execCommand on a blurred editor is a no-op.
+  // Preserve the selection on pointer press and allow keyboard activation.
   function run(cmd: string, value?: string) {
     return (e: React.MouseEvent) => {
       if (disabled) return;
@@ -214,7 +213,8 @@ function FormatToolbar({ editorRef, disabled, pinnedLabel, t }: FormatToolbarPro
           )}
           <button
             type="button"
-            onMouseDown={run(b.cmd, b.value)}
+            onMouseDown={e => e.preventDefault()}
+            onClick={run(b.cmd, b.value)}
             title={b.title}
             disabled={disabled}
             className="flex items-center justify-center px-2 py-1 rounded hover:bg-white/5"
@@ -314,14 +314,22 @@ export default function Notes({ windowId }: AppComponentProps) {
     }).sort((a, b) => b.modifiedAt - a.modifiedAt));
   }, [selId, persist, lang]);
 
-  const createNote = useCallback(() => {
-    const n: Note = { id: `note-${Date.now()}`, title: t("notes.newNote"), content: "", modifiedAt: Date.now() };
+  const insertNote = useCallback((source?: Note) => {
+    const n: Note = {
+      id: "note-" + (crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join("-")),
+      title: source ? readLang(source.title, lang) + (lang === "zh" ? " 副本" : " copy") : t("notes.newNote"),
+      content: source ? readLang(source.content, lang) : "",
+      tags: source?.tags?.slice(),
+      modifiedAt: Date.now(),
+    };
+    setNewTag("");
     setNoteQuery("");
     setTagFilter(null);
     setNotes(prev => [n, ...prev]);
     setSelId(n.id);
     persist(n);
-  }, [persist, t]);
+  }, [persist, t, lang]);
+  const createNote = () => insertNote();
 
   const deleteCurrentNote = useCallback(() => {
     // Snapshot selId at call time so the fs.remove path and the setNotes
@@ -349,6 +357,7 @@ export default function Notes({ windowId }: AppComponentProps) {
   useAppMenuListener("notes", (detail) => {
     switch (detail.type) {
       case "new-note":    createNote(); break;
+      case "duplicate-note": if (sel) insertNote(sel); break;
       case "delete-note": deleteCurrentNote(); break;
       case "find":        searchRef.current?.focus(); searchRef.current?.select(); break;
     }
@@ -424,7 +433,7 @@ export default function Notes({ windowId }: AppComponentProps) {
   const normal = { color: "rgba(255,255,255,0.85)" } as React.CSSProperties;
 
   return (
-    <div data-can-delete={!!sel && !sel.pinned} className="notes-workspace flex h-full overflow-hidden" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif", animation: "fadeIn 0.2s ease" }}>
+    <div data-can-duplicate={!!sel} data-can-delete={!!sel && !sel.pinned} className="notes-workspace flex h-full overflow-hidden" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif", animation: "fadeIn 0.2s ease" }}>
       {/* Sidebar */}
       <div className="flex-shrink-0 flex flex-col overflow-y-auto" style={{ width: 155, backgroundColor: "rgba(32,27,22,.62)" }}>
         <div className="pt-3 pb-2">
@@ -568,6 +577,10 @@ export default function Notes({ windowId }: AppComponentProps) {
               pinnedLabel={sel.pinned ? t("notes.portfolio.protected") : null}
               t={t}
             />
+            <div className="flex items-center justify-between gap-2 px-6 pt-3 text-xs text-white/55">
+              <span>{fmtDate(sel.modifiedAt, lang)}</span>
+              <button onClick={() => insertNote(sel)} className="text-[#ffce57]">{lang === "zh" ? "创建副本" : "Duplicate note"}</button>
+            </div>
             {/* Title */}
             <div className="px-6 pt-5 pb-1 flex-shrink-0">
               <input type="text" value={readLang(sel.title, lang)} onChange={e => updateNote("title", e.target.value)}

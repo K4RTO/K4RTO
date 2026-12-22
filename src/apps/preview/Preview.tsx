@@ -51,7 +51,7 @@ export default function Preview({ windowId }: AppComponentProps) {
   const meta = state.windows.get(windowId)?.meta ?? {};
   const [showResume, setShowResume] = useState(false);
   const { publicPath = "", fileName = "Preview", filePath = "" } =
-    showResume && !meta.filePath && !meta.publicPath
+    showResume
       ? { fileName: "Resume.pdf", publicPath: "/K4RTO/Resume.pdf", filePath: "/K4RTO/Resume.pdf" }
       : meta;
 
@@ -182,7 +182,7 @@ export default function Preview({ windowId }: AppComponentProps) {
   useEffect(() => {
     if (!isPdf || state.windowOrder.findLast(id => state.windows.get(id)?.status !== "minimized") !== windowId) return;
     const handler = (e: KeyboardEvent) => {
-      if (document.querySelector("[data-overlay],.menu-list")) return;
+      if (document.querySelector("[data-overlay],.menu-list,dialog[open]")) return;
       if (e.defaultPrevented || (e.target instanceof HTMLElement && e.target.matches("input, textarea, [contenteditable]"))) return;
       if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); prevPage(); }
       if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); nextPage(); }
@@ -200,6 +200,7 @@ export default function Preview({ windowId }: AppComponentProps) {
 
   useAppMenuListener("preview", (detail) => {
     switch (detail.type) {
+      case "open-resume": setShowResume(true); resetZoom(); break;
       case "print":      handlePrint(); break;
       case "download":   handleDownload(); break;
       case "zoom-in":    zoomIn(); break;
@@ -212,6 +213,7 @@ export default function Preview({ windowId }: AppComponentProps) {
 
   return (
     <div
+      data-can-resume={!isResume}
       data-can-print={(isPdf || isImage) && !!actualPath}
       data-next={currentPage < (numPages ?? 1)} data-prev={currentPage > 1}
       className="flex flex-col h-full overflow-hidden"
@@ -232,6 +234,9 @@ export default function Preview({ windowId }: AppComponentProps) {
           {fileName}
         </span>
 
+        {showResume && (meta.filePath || meta.publicPath) && (
+          <button className="text-xs text-blue-300" onClick={() => { setShowResume(false); resetZoom(); }}>← {meta.fileName ?? (lang === "zh" ? "返回" : "Back")}</button>
+        )}
         {/* Resume language toggle */}
         {isResume && (
           <div className="flex items-center rounded-[6px] overflow-hidden" style={{ border: "1px solid rgba(255,255,255,0.12)" }} role="group" aria-label={t("preview.resumeLanguageGroup")}>
@@ -372,7 +377,7 @@ export default function Preview({ windowId }: AppComponentProps) {
           <div className="app-empty" style={{ color: "#81c5ff" }}>
             <AppIcon id="preview" size={64} />
             <span>{t("preview.noFile")}</span>
-            {!meta.filePath && !meta.publicPath && (
+            {!isResume && (
               <button onClick={() => setShowResume(true)}>{t("preview.openResume")}</button>
             )}
           </div>

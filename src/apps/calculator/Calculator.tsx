@@ -160,15 +160,15 @@ export default function Calculator({ windowId }: AppComponentProps) {
   // renders the unit-converter panel instead.
   const sci = mode === "sci";
 
-  const isClean = display === "0" && prev === null && op === null;
+  const isClean = display === "0" || waiting;
+
+  function reset() {
+    setDisplay("0"); setPrev(null); setOp(null); setWaiting(false); setJustCalc(false);
+  }
 
   function clear() {
-    if (!isClean) {
-      setDisplay("0");
-      setJustCalc(false);
-    } else {
-      setDisplay("0"); setPrev(null); setOp(null); setWaiting(false); setJustCalc(false);
-    }
+    if (display === "0" || waiting) reset();
+    else { setDisplay("0"); setJustCalc(false); }
   }
 
   function digit(d: string) {
@@ -276,6 +276,35 @@ export default function Calculator({ windowId }: AppComponentProps) {
     { label: ".", type: "digit", fn: dot },
     { label: "=", type: "operator", fn: equals },
   ];
+
+  useEffect(() => {
+    if (mode === "unit") return;
+    function handleKey(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (document.querySelector("[data-overlay],dialog[open],[role=dialog],[role=menu],.system-popover")) return;
+      const front = document.querySelector<HTMLElement>(".window-glass-frame[data-front=true]");
+      if (!front || front.dataset.windowId !== windowId || !front.getClientRects().length) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input,textarea,select,[role=textbox]"))) return;
+      const key = event.key;
+      if (key === "Escape" || key === "Delete") reset();
+      else if (key === "Backspace") {
+        if (!waiting) {
+          const shorter = display.slice(0, -1);
+          setDisplay(!justCalc && shorter && shorter !== "-" && !display.includes("e") ? shorter : "0");
+          setJustCalc(false);
+        }
+      } else {
+        const aliases: Record<string, string> = { Enter: "=", "-": "−", "*": "×", "/": "÷", ",": "." };
+        const button = basicBtns.find(b => b.label === (aliases[key] ?? key));
+        if (!button) return;
+        button.fn();
+      }
+      event.preventDefault();
+    }
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  });
 
   // Scientific column — 5 rows × 1 col, rendered on the left when sci mode
   // is on. Functions chosen for "what you'd actually reach for on a portfolio

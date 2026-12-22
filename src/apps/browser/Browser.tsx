@@ -6,6 +6,7 @@ import DOMPurify from "dompurify";
 import type { AppComponentProps } from "@/apps/registry";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import { useSystem, useT } from "@/contexts/SystemContext";
+import { useProcesses } from "@/contexts/ProcessContext";
 import { useAppMenuListener } from "@/lib/menubar/appMenu";
 import { ReaderView, type ReaderArticle } from "@/apps/browser/ReaderView";
 
@@ -1047,7 +1048,7 @@ export default function Browser({ windowId }: AppComponentProps) {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (document.querySelector("[data-overlay],.menu-list")) return;
+      if (document.querySelector("[data-overlay],.menu-list,dialog[open]")) return;
       if (e.defaultPrevented || state.windowOrder.findLast(id => state.windows.get(id)?.status !== "minimized") !== windowId) return;
       // ⌘T new tab
       if (e.metaKey && (e.key === "t" || e.key === "T") && !e.shiftKey) {
@@ -1079,8 +1080,48 @@ export default function Browser({ windowId }: AppComponentProps) {
 
   // ── MenuBar integration ───────────────────────────────────────────────
 
+  const canFind = mode === "start" || !!readerArticle;
+  const browserRef = useRef<HTMLDivElement>(null);
+  const findRef = useRef<HTMLInputElement>(null);
+  const [term, setTerm] = useState<string | null>(null);
+  const [match, setMatch] = useState("");
+  const matchIndex = useRef(-1);
+  useEffect(() => { setTerm(null); setMatch(""); matchIndex.current = -1; }, [activeTabId, readerArticle, url]);
+
+  function findOnPage(value: string, direction: number) {
+    const root = browserRef.current?.querySelector(readerArticle ? ".reader-article" : "[data-start-page]");
+    if (!root || !value) { setMatch(""); return; }
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const hits: Range[] = [];
+    const needle = value.toLowerCase();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.parentElement?.getClientRects().length) continue;
+      const text = node.textContent?.toLowerCase() ?? "";
+      for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + needle.length)) {
+        if (i + needle.length > (node.textContent?.length ?? 0)) break;
+        const range = document.createRange();
+        range.setStart(node, i); range.setEnd(node, i + needle.length);
+        hits.push(range);
+      }
+    }
+    if (!hits.length) { setMatch("0 / 0"); return; }
+    const index = matchIndex.current < 0 && direction < 0 ? hits.length - 1 : (matchIndex.current + direction + hits.length) % hits.length;
+    matchIndex.current = index;
+    const hit = hits[index];
+    setMatch((index + 1) + " / " + hits.length);
+    hit.startContainer.parentElement?.scrollIntoView({ block: "center" });
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(hit);
+  }
+
+  const { launch } = useProcesses();
   useAppMenuListener("safari", (detail) => {
     switch (detail.type) {
+      case "find":
+        if (canFind) { setTerm(v => v ?? ""); findRef.current?.focus(); findRef.current?.select(); }
+        break;
+      case "new-window": launch("safari"); break;
       case "new-tab":           addTab(); break;
       case "close-tab":         closeTab(activeTabId); break;
       case "reload":            refresh(); break;
@@ -1126,7 +1167,7 @@ export default function Browser({ windowId }: AppComponentProps) {
   });
 
   return (
-    <div data-back={canGoBack} data-forward={canGoForward} data-can-tab={tabs.length < MAX_TABS} data-start={mode === "start"} className="flex flex-col h-full" style={{ backgroundColor: "rgba(21,25,42,.65)", color: "rgba(255,255,255,0.9)" }}>
+    <div ref={browserRef} data-can-find={canFind} data-back={canGoBack} data-forward={canGoForward} data-can-tab={tabs.length < MAX_TABS} data-start={mode === "start"} className="flex flex-col h-full" style={{ backgroundColor: "rgba(21,25,42,.65)", color: "rgba(255,255,255,0.9)" }}>
       {/* ── Tab bar ───────────────────────────────────────────────────── */}
       <div
         className="glass-surface glass-thin flex items-center gap-1 pl-2 pr-1 flex-shrink-0 overflow-x-auto"
@@ -1329,6 +1370,20 @@ export default function Browser({ windowId }: AppComponentProps) {
         </div>
       </div>
 
+      {canFind && term !== null && (
+        <div className="flex items-center justify-end gap-3 bg-[#253246] px-4 py-2 text-xs text-white">
+          <input ref={findRef} autoFocus type="search" placeholder={t("menu.edit.find")} className="rounded bg-white/10 px-2 py-1" value={term}
+            onChange={e => { setTerm(e.target.value); matchIndex.current = -1; setMatch(""); }}
+            onKeyDown={e => {
+              if (e.key === "Escape") { e.stopPropagation(); setTerm(null); }
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) findOnPage(term, e.shiftKey ? -1 : 1);
+            }} />
+          <span aria-live="polite">{match}</span>
+          <button disabled={!term} className="disabled:opacity-30" aria-label={lang === "zh" ? "上一处" : "Previous"} onClick={() => findOnPage(term, -1)}>↑</button>
+          <button disabled={!term} className="disabled:opacity-30" aria-label={lang === "zh" ? "下一处" : "Next"} onClick={() => findOnPage(term, 1)}>↓</button>
+          <button onClick={() => setTerm(null)} aria-label={lang === "zh" ? "关闭" : "Close"}><CloseIcon /></button>
+        </div>
+      )}
       {sharing && url && (
         <div className="flex items-center gap-3 px-5 py-2 text-xs text-white bg-[#273650]">
           <input readOnly value={url} onFocus={e => e.target.select()} className="min-w-0 flex-1" />
@@ -1410,7 +1465,7 @@ export default function Browser({ windowId }: AppComponentProps) {
 
         {/* Start page — overlays the iframe layer only when active tab has no history. */}
         {mode === "start" && (
-          <div className="absolute inset-0" style={{ backgroundColor: "#1c1c1e" }}>
+          <div data-start-page className="absolute inset-0" style={{ backgroundColor: "#1c1c1e" }}>
             <StartPage
               onNavigate={navigate}
               recents={recents}

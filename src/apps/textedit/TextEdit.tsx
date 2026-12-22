@@ -12,6 +12,13 @@ const DOCS = "/Users/guest/Documents";
 
 function wordCount(t: string) { return t.trim() ? t.trim().split(/\s+/).length : 0; }
 
+function writable(file: import("@/lib/filesystem/types").FsEntry | null) {
+  const m = file?.metadata;
+  return file?.type === "file" && file.path.startsWith("/Users/guest/") && !file.path.includes("/.Trash/") &&
+    !m?.readonly && !m?.system && !m?.hidden && !m?.bundleId && m?.kind !== "Application" &&
+    !file.content.startsWith("__public:") && /\.(txt|md|json|js|jsx|ts|tsx|css|html|csv)$/i.test(file.name);
+}
+
 export default function TextEdit({ meta, windowId }: AppComponentProps) {
   const zh = useSystem().lang === "zh";
   const [query, setQuery] = useState("");
@@ -42,12 +49,12 @@ export default function TextEdit({ meta, windowId }: AppComponentProps) {
     setContent(""); setFilename(null); setModified(false); setShowOpen(false);
   }
 
-  function findNext() {
+  function findNext(backward = false) {
     const ta = taRef.current;
     if (!ta || !query) return;
     const text = content.toLowerCase(), term = query.toLowerCase();
-    let start = text.indexOf(term, ta.selectionEnd);
-    if (start < 0) start = text.indexOf(term);
+    let start = backward ? text.lastIndexOf(term, ta.selectionStart > 0 ? ta.selectionStart - 1 : text.length) : text.indexOf(term, ta.selectionEnd);
+    if (start < 0) start = backward ? text.lastIndexOf(term) : text.indexOf(term);
     if (start < 0) return;
     ta.focus();
     ta.setSelectionRange(start, start + query.length);
@@ -56,7 +63,8 @@ export default function TextEdit({ meta, windowId }: AppComponentProps) {
 
   const handleSave = useCallback(() => {
     if (!fs) { alert("File system not available."); return; }
-    let name = filename;
+    const original = pathRef.current && fs.getEntry(pathRef.current);
+    let name = original && writable(original) ? filename : null;
     if (!name) {
       const p = window.prompt(zh ? "文件名" : "Filename", t("textedit.defaultFilename"));
       if (!p?.trim()) return;
@@ -64,6 +72,7 @@ export default function TextEdit({ meta, windowId }: AppComponentProps) {
       if (name.includes("/") || name === "." || name === "..") return alert(zh ? "文件名无效" : "Invalid filename");
       if (!/\.(txt|md)$/i.test(name)) name += ".txt";
       if (fs.exists(DOCS + "/" + name)) return alert(zh ? "文件已存在" : "File already exists");
+      pathRef.current = DOCS + "/" + name;
       setFilename(name);
     }
     if (!fs.exists(DOCS)) fs.mkdir(DOCS);
@@ -73,13 +82,15 @@ export default function TextEdit({ meta, windowId }: AppComponentProps) {
 
   useAppMenuListener("textedit", (detail) => {
     if (detail.type === "save") handleSave();
+    if (detail.type === "open") handleOpen();
+    if (detail.type === "toggle-wrap") setWrap(v => !v);
     if (detail.type === "new") handleNew();
     if (detail.type === "find") { search.current?.focus(); search.current?.select(); }
   }, windowId);
 
   const handleOpen = useCallback(() => {
     if (fs && fs.exists(DOCS)) {
-      const entries = fs.readDir(DOCS).filter(e => e.type === "file" && /\.(txt|md)$/i.test(e.name));
+      const entries = fs.readDir(DOCS).filter(e => writable(e) && /\.(txt|md)$/i.test(e.name));
       setOpenFiles(entries.map(e => ({ path: e.path, name: e.name })));
     } else {
       setOpenFiles([]);
@@ -89,6 +100,7 @@ export default function TextEdit({ meta, windowId }: AppComponentProps) {
 
   const handleOpenFile = (f: { path: string; name: string }) => {
     if (!fs) return;
+    if (!writable(fs.getEntry(f.path))) return;
     const raw = fs.readFile(f.path);
     if (raw !== null && discard()) { pathRef.current = f.path; setContent(raw); setFilename(f.name); setModified(false); }
     setShowOpen(false);
@@ -98,9 +110,9 @@ export default function TextEdit({ meta, windowId }: AppComponentProps) {
     const path = meta?.filePath;
     if (!fs || !path || openedMetaPath.current === path) return;
     const raw = fs.readFile(path);
-    if (raw === null) return;
+    if (raw === null || raw.startsWith("__public:")) return;
     openedMetaPath.current = path;
-    pathRef.current = path;
+    pathRef.current = writable(fs.getEntry(path)) ? path : "";
     setContent(raw);
     setFilename(meta?.fileName ?? path.split("/").pop() ?? null);
     setModified(false);
@@ -108,7 +120,7 @@ export default function TextEdit({ meta, windowId }: AppComponentProps) {
 
   function tbBtn(active: boolean, onClick: () => void, label: React.ReactNode) {
     return (
-      <button onClick={onClick} className="flex items-center justify-center px-2 py-1 rounded"
+      <button aria-pressed={active} onClick={onClick} className="flex items-center justify-center px-2 py-1 rounded"
         style={{ color: active ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.4)", backgroundColor: active ? "rgba(255,255,255,0.12)" : "transparent", fontSize: 13, minWidth: 26 }}>
         {label}
       </button>
@@ -147,8 +159,9 @@ export default function TextEdit({ meta, windowId }: AppComponentProps) {
 
       <div className="flex items-center gap-3 px-4 py-2 text-xs text-white/75 bg-[#222834]">
         <input ref={search} type="search" className="rounded px-2 py-1 bg-white/10" placeholder={t("menu.edit.find")} value={query} onChange={e => setQuery(e.target.value)}
-          onKeyDown={e => { if (e.key === "Enter") findNext(); }} />
-        <button className="disabled:opacity-30" disabled={!query || !content.toLowerCase().includes(query.toLowerCase())} onClick={findNext}>{zh ? "下一处" : "Find next"} ↓</button>
+          onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) findNext(e.shiftKey); }} />
+        <button className="disabled:opacity-30" disabled={!query || !content.toLowerCase().includes(query.toLowerCase())} onClick={() => findNext(true)}>{zh ? "上一处" : "Previous"} ↑</button>
+        <button className="disabled:opacity-30" disabled={!query || !content.toLowerCase().includes(query.toLowerCase())} onClick={() => findNext()}>{zh ? "下一处" : "Find next"} ↓</button>
         <span className="ml-auto">{zh ? "纯文本" : "Plain text"} · {content.split("\n").length} {zh ? "行" : "lines"}</span>
       </div>
       {/* Editor */}
@@ -170,11 +183,11 @@ export default function TextEdit({ meta, windowId }: AppComponentProps) {
 
       {/* Open dialog */}
       {showOpen && (
-        <div className="absolute inset-0 flex items-center justify-center" style={{ backgroundColor: "rgba(0,0,0,0.5)", zIndex: 50 }} onClick={() => setShowOpen(false)}>
+        <div role="dialog" aria-label={t("textedit.openFile")} onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); setShowOpen(false); } }} className="absolute inset-0 flex items-center justify-center" style={{ backgroundColor: "rgba(0,0,0,0.5)", zIndex: 50 }} onClick={() => setShowOpen(false)}>
           <div className="rounded-lg overflow-hidden flex flex-col" style={{ width: 320, maxHeight: 400, backgroundColor: "#2a2a2c", border: "1px solid rgba(255,255,255,0.1)" }} onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
               <span style={{ ...normal, fontSize: 14, fontWeight: 600 }}>{t("textedit.openFile")}</span>
-              <button onClick={() => setShowOpen(false)} style={dim}>&#10005;</button>
+              <button autoFocus aria-label={zh ? "关闭" : "Close"} onClick={() => setShowOpen(false)} style={dim}>&#10005;</button>
             </div>
             <div className="overflow-y-auto flex-1">
               {openFiles.length === 0 ? (

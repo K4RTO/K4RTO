@@ -73,3 +73,40 @@ export function useAppMenuListener(
     return () => window.removeEventListener(APP_MENU_EVENT, onEvent);
   }, [appId, windowId]);
 }
+
+// Pointer clicks on the menu bar preserve the active text selection.
+export function currentEditor() {
+  if (typeof document === "undefined") return null;
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !active.closest(".window-glass-frame[data-front=true]")) return null;
+  return active.matches("textarea:enabled, input:not([type]):enabled, input:is([type=text],[type=search]):enabled") ||
+    active.isContentEditable ? active : null;
+}
+
+export function editingAvailable(command: string) {
+  const target = currentEditor();
+  if (!target) return false;
+  const field = target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement;
+  if (command === "selectAll") return true;
+  if (command !== "copy" && field && target.readOnly) return false;
+  if (command === "paste") return !!navigator.clipboard?.readText;
+  if (command === "copy" || command === "cut") {
+    return field ? target.selectionStart !== target.selectionEnd : !!window.getSelection()?.toString();
+  }
+  return document.queryCommandEnabled(command);
+}
+
+export async function editSelection(command: string, denied: string) {
+  const target = currentEditor();
+  if (!target || !editingAvailable(command)) return;
+  if (command !== "paste") {
+    if (!document.execCommand(command)) window.alert(denied);
+    return;
+  }
+  try {
+    const text = await navigator.clipboard.readText();
+    if (currentEditor() === target && text && !document.execCommand("insertText", false, text)) window.alert(denied);
+  } catch {
+    window.alert(denied);
+  }
+}

@@ -55,6 +55,14 @@ function buildGrid(y: number, m: number): Cell[] {
   return cells;
 }
 
+function weekDates(day: Cell): Cell[] {
+  const offset = new Date(day.year, day.month, day.day).getDay();
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(day.year, day.month, day.day - offset + i);
+    return { year: date.getFullYear(), month: date.getMonth(), day: date.getDate(), current: true };
+  });
+}
+
 export default function Calendar({ windowId }: AppComponentProps) {
   const t = useT();
   const { lang } = useSystem();
@@ -65,7 +73,7 @@ export default function Calendar({ windowId }: AppComponentProps) {
   const today = new Date();
   const td = today.getDate(), tm = today.getMonth(), ty = today.getFullYear();
 
-  const [daily, setDaily] = useState(false);
+  const [view, setView] = useState("month");
   const [vm, setVm] = useState(tm);
   const [vy, setVy] = useState(ty);
   const [sel, setSel] = useState<Cell | null>(null);
@@ -144,6 +152,10 @@ export default function Calendar({ windowId }: AppComponentProps) {
     const target = new Date(vy, vm + offset, 1);
     selectDate({ year: target.getFullYear(), month: target.getMonth(), day: 1, current: true });
   }
+  function move(offset: number) {
+    if (view === "day" || view === "week") moveDay(offset * (view === "week" ? 7 : 1));
+    else moveMonth(offset * (view === "year" ? 12 : 1));
+  }
   function prevMini() { if (mm === 0) { setMm(11); setMy(my-1); } else setMm(mm-1); }
   function nextMini() { if (mm === 11) { setMm(0); setMy(my+1); } else setMm(mm+1); }
   function goToday() { setVm(tm); setVy(ty); setMm(tm); setMy(ty); setSel({ year: ty, month: tm, day: td, current: true }); }
@@ -151,8 +163,12 @@ export default function Calendar({ windowId }: AppComponentProps) {
   useAppMenuListener("calendar", (detail) => {
     if (detail.type === "go-today") goToday();
     if (detail.type === "new-event") newEvent();
-    if (detail.type === "view-month") setDaily(false);
-    if (detail.type === "view-day") { selectDate(focus); setDaily(true); }
+    if (detail.type === "previous") move(-1);
+    if (detail.type === "next") move(1);
+    if (detail.type === "view-month") setView("month");
+    if (detail.type === "view-week") setView("week");
+    if (detail.type === "view-year") setView("year");
+    if (detail.type === "view-day") { selectDate(focus); setView("day"); }
   }, windowId);
 
   const isToday = (c: Cell) => c.day === td && c.month === tm && c.year === ty;
@@ -169,6 +185,9 @@ export default function Calendar({ windowId }: AppComponentProps) {
     );
   }
 
+  const week = weekDates(focus);
+  const weekHeading = [week[0], week[6]].map(c => new Date(c.year, c.month, c.day)
+    .toLocaleDateString(dateLocale, { day: "numeric", month: "short", year: "numeric" })).join(" – ");
   const mainGrid = buildGrid(vy, vm);
   const miniGrid = buildGrid(my, mm);
 
@@ -312,15 +331,46 @@ export default function Calendar({ windowId }: AppComponentProps) {
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Header */}
           <div className="month-navigation flex items-center gap-3 px-5 py-3 flex-shrink-0" style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
-            <button aria-label={t("menu.go.back")} onClick={() => daily ? moveDay(-1) : moveMonth(-1)} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.5)", cursor: "pointer", fontSize: 22, padding: "0 4px" }}><ToolIcon name="back" /></button>
-            <h2 style={{ fontSize: 15, fontWeight: 700 }} className="truncate">{daily ? selStr : MONTHS[vm] + " " + vy}</h2>
-            <button aria-label={t("menu.go.forward")} onClick={() => daily ? moveDay(1) : moveMonth(1)} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.5)", cursor: "pointer", fontSize: 22, padding: "0 4px" }}><ToolIcon name="forward" /></button>
-            <button className="ml-auto shrink-0 rounded-md bg-white/10 px-2 py-1 text-xs" onClick={() => { if (!daily) selectDate(focus); setDaily(!daily); }}>
-              {t(daily ? "menu.calendar.month" : "menu.calendar.day")}
-            </button>
+            <button aria-label={t("menu.go.back")} onClick={() => move(-1)} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.5)", cursor: "pointer", fontSize: 22, padding: "0 4px" }}><ToolIcon name="back" /></button>
+            <h2 style={{ fontSize: 15, fontWeight: 700 }} className="truncate">{view === "day" ? selStr : view === "week" ? weekHeading : view === "year" ? vy : MONTHS[vm] + " " + vy}</h2>
+            <button aria-label={t("menu.go.forward")} onClick={() => move(1)} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.5)", cursor: "pointer", fontSize: 22, padding: "0 4px" }}><ToolIcon name="forward" /></button>
+            <select className="ml-auto shrink-0 rounded-md bg-zinc-700 px-2 py-1 text-xs" value={view}
+              aria-label={t("menubar.view")} onChange={e => { selectDate(focus); setView(e.target.value); }}>
+              {["day", "week", "month", "year"].map(id => <option key={id} value={id}>{t("menu.calendar." + id)}</option>)}
+            </select>
             <button className="shrink-0 rounded-md bg-white/10 px-2" aria-label={t("menu.calendar.newEvent")} onClick={newEvent}>+</button>
           </div>
-          {daily ? <div className="overflow-auto p-4">
+          {view === "year" ? (
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3 overflow-auto p-4">
+              {MONTHS.map((month, m) => (
+                <button key={m} className="rounded-xl bg-white/5 p-2 hover:bg-white/10"
+                  onClick={() => { selectDate({ year: vy, month: m, day: 1, current: true }); setView("month"); }}>
+                  <span className="text-sm font-medium text-red-300">{month}</span>
+                  <span className="mt-1 grid grid-cols-7 text-[10px] leading-5 tabular-nums">
+                    {buildGrid(vy, m).map((c, i) => <span key={i} className={!c.current ? "" : isToday(c) ? "rounded-full bg-red-500" :
+                      eventsByDay.has(dateKey(vy, m, c.day)) ? "text-blue-300 underline" : ""}>{c.current ? c.day : ""}</span>)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : view === "week" ? (
+            <div className="flex flex-col gap-1 overflow-auto p-3">
+              {week.map((day, i) => {
+                const key = dateKey(day.year, day.month, day.day);
+                const list = eventsByDay.get(key) ?? [];
+                return <button key={key} aria-pressed={isSel(day)} onClick={() => selectDate(day)}
+                  className="flex flex-1 items-center gap-4 rounded-lg bg-white/5 px-3 py-2 text-left text-xs hover:bg-white/10 aria-pressed:bg-blue-500/25">
+                  <span className={isToday(day) ? "w-20 shrink-0 text-red-300" : "w-20 shrink-0"}>{DAYS[i]} · {day.month + 1}/{day.day}</span>
+                  <span className="min-w-0">
+                    {!list.length && <span className="opacity-50">{t("cal.noEventsDay")}</span>}
+                    {list.map(event => <span key={event.id} className="block break-all">
+                      <span className="mr-2 text-blue-300">{event.time || (lang === "zh" ? "全天" : "All day")}</span>{event.title}
+                    </span>)}
+                  </span>
+                </button>;
+              })}
+            </div>
+          ) : view === "day" ? <div className="overflow-auto p-4">
             {agenda.length === 0 && <p className="text-sm text-white/60">{t("cal.noEventsDay")}</p>}
             {agenda.map(event => <div key={event.id} className="mb-2 flex gap-4 rounded-lg border-l-4 border-red-400 bg-white/5 p-3 text-sm">
               <span className="shrink-0 tabular-nums text-white/70">{event.time || (lang === "zh" ? "全天" : "All day")}</span>

@@ -292,7 +292,7 @@ export default function Game2048(_props: AppComponentProps) {
       if (!active || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target instanceof HTMLElement && (e.target.isContentEditable ||
           e.target.matches("input, textarea, select") || (e.key === " " && e.target.closest("button")))) return;
-      if (document.querySelector("[data-overlay],.menu-list")) return;
+      if (document.querySelector("[data-overlay],.menu-list,dialog[open]")) return;
       const k = e.key.toLowerCase();
       let dir: Direction | null = null;
       if (e.key === "ArrowUp" || k === "w") dir = "up";
@@ -356,7 +356,7 @@ export default function Game2048(_props: AppComponentProps) {
           aria-label={t("game2048.newGame")} style={{ fontSize: 20, width: 38 }}>↻</button>
         <ScorePill label={t("game2048.score")} value={score} />
         <ScorePill label={level ? (zh ? "最大" : "Peak") : t("game2048.best")} value={level ? Math.max(...board.flat()) : best} />
-        <button className="tile-undo" disabled={!previous} onClick={() => {
+        <button data-game-control="undo" className="tile-undo" disabled={!previous || status !== "playing"} onClick={() => {
           if (!previous) return;
           setBoard(previous.board);
           setScore(previous.score);

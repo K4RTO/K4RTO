@@ -18,9 +18,15 @@ export default function Music({ windowId }: AppComponentProps) {
   const windowMeta = state.windows.get(windowId)?.meta as Record<string, string> | undefined;
   const playlistId = windowMeta?.playlistId && /^[a-zA-Z0-9]{22}$/.test(windowMeta.playlistId) ? windowMeta.playlistId : DEFAULT_PLAYLIST_ID;
   const zh = useSystem().lang === "zh";
+  const [playerVersion, setPlayerVersion] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const link = "https://open.spotify.com/playlist/" + playlistId;
   const [library, setLibrary] = useState(false);
   const [tint, setTint] = useState("#1ed760");
   useAppMenuListener("music", ({ type }) => {
+    if (type === "open-playlist") window.open(link, "_blank", "noopener,noreferrer");
+    if (type === "reload") { setLoading(true); setPlayerVersion(n => n + 1); }
+    if (type === "bars" || type === "wave" || type === "off") setMode(type);
     if (type === "toggle-library") setLibrary(v => !v);
   }, windowId);
 
@@ -144,9 +150,13 @@ export default function Music({ windowId }: AppComponentProps) {
     `https://open.spotify.com/embed/playlist/${playlistId}?utm_source=generator&theme=0`;
 
   return (
-    <div className="flex flex-col w-full h-full bg-black overflow-y-auto">
+    <div data-library={library} data-viz={vizMode} className="flex flex-col w-full h-full bg-black overflow-y-auto">
       <div className="flex items-center justify-between px-3 py-1 text-xs text-white/80">
         <button aria-expanded={library} onClick={() => setLibrary(v => !v)}>{library ? "▾" : "▸"} {zh ? "资料库" : "Library"}</button>
+        <a href={link} target="_blank" rel="noopener noreferrer" className="text-emerald-300 hover:underline"
+          title={zh ? "曲目可能仅支持试听，在 Spotify 打开歌单" : "Playback may be limited to previews. Open playlist in Spotify"}>
+          {loading ? (zh ? "载入中…" : "Loading…") : (zh ? "试听 ↗" : "Preview ↗")}
+        </a>
         {vizMode !== "off" && <label className="flex items-center gap-2">{zh ? "频谱颜色" : "Visualizer color"}
           <input type="color" className="h-5 w-6" value={tint} onChange={e => setTint(e.target.value)} />
         </label>}
@@ -154,7 +164,7 @@ export default function Music({ windowId }: AppComponentProps) {
       {library && <a className="bg-emerald-950 px-3 py-2 text-xs text-emerald-200" target="_blank" rel="noopener noreferrer" href={`https://open.spotify.com/playlist/${playlistId}`}>
         {playlistId === DEFAULT_PLAYLIST_ID ? "K4RTO · " : ""}{zh ? "在 Spotify 打开当前歌单" : "Open current playlist in Spotify"} ↗
       </a>}
-      <iframe title="K4RTO · Spotify"
+      <iframe key={playerVersion} title="K4RTO · Spotify" onLoad={() => setLoading(false)}
         src={embedUrl}
         className="flex-1 min-h-0"
         width="100%"

@@ -1095,3 +1095,29 @@ html, body {
 [data-app="game2048"] .stage-bar { color: #745039; }
 [data-app="music"] .music-deck { padding-block: 5px; }
 .launch-surface button:focus-visible { outline: 2px solid #adceff; border-radius: 14px; }
+
+.app-reference {
+  margin: auto;
+  width: min(385px, 94vw);
+  max-height: 76dvh;
+  overflow: auto;
+  color: #f4f8ff;
+  border: 1px solid #ffffff3b;
+  border-radius: 22px;
+  background: linear-gradient(140deg,#293256ee,#10182df5);
+  box-shadow: 0 28px 65px #060b235c;
+  font-size: 13px;
+}
+.app-reference::backdrop { background: #040a2155; backdrop-filter: blur(6px); }
+.app-reference > div { padding: 22px; }
+.app-reference h2 { margin-block: 18px 8px; font-size: 18px; font-weight: 600; }
+.app-reference p { margin-top: 14px; color: #c9d4ee; font-size: 12px; }
+.app-reference > div > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #ffffff16;
+  padding-block: 6px;
+}
+.app-reference kbd { font-family: inherit; color: #b6deff; }
+.app-reference button { width: 28px; height: 28px; background: #ffffff17; border-radius: 50%; font-size: 19px; }

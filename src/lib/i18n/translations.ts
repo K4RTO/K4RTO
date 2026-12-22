@@ -2,6 +2,14 @@
 type TranslationEntry = { en: string; zh: string };
 
 const translations: Record<string, TranslationEntry> = {
+  "menu.notAvailable": { en: "Unavailable in this view", zh: "当前视图不可用" },
+  "menu.needsSelection": { en: "Select an eligible item first", zh: "请先选择可操作的项目" },
+  "menu.unsupported": { en: "Not supported on this desktop", zh: "此桌面暂不支持" },
+  "menu.clipboardHint": { en: "Use the browser’s editing shortcut in the text field.", zh: "请在文本框内使用浏览器原生编辑快捷键。" },
+  "menu.shortcuts": { en: "Keyboard Shortcuts", zh: "键盘快捷键" },
+  "menu.duplicate": { en: "Duplicate", zh: "制作副本" },
+  "menu.rename": { en: "Rename…", zh: "重命名…" },
+  "menu.wordWrap": { en: "Toggle Word Wrap", zh: "切换自动换行" },
   // ── Apple menu ──────────────────────────────────────────────────────────
   "menu.apple.about":          { en: "About This Mac",            zh: "关于本机" },
   "menu.apple.systemSettings": { en: "System Settings...",        zh: "系统设置..." },

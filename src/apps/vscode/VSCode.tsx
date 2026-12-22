@@ -120,6 +120,9 @@ export default function VSCode({ windowId }: AppComponentProps) {
   const searchRef = useRef<HTMLInputElement>(null);
   const gutter = useRef<HTMLDivElement>(null);
   const loaded = useRef(false);
+  const [palette, setPalette] = useState<string | null>(null);
+  const [choice, setChoice] = useState(0);
+  function openPalette() { setChoice(0); setPalette(""); }
   const [collapsed, setCollapsed] = useState(false);
   const { state, dispatch } = useWindowManager();
   const fs = useFileSystemOptional();
@@ -160,7 +163,9 @@ export default function VSCode({ windowId }: AppComponentProps) {
   const lang = langFromExt(ext);
   const shikiCodeLang = useMemo(() => shikiLang(ext), [ext]);
   // Read-only sample files under /K4RTO/Source/ default to preview mode and disable edits
-  const isPortfolioSource = currentFilePath.startsWith("/Users/guest/K4RTO/Source/");
+  const source = fs?.getEntry(currentFilePath);
+  const isPortfolioSource = currentFilePath.startsWith("/Users/guest/K4RTO/Source/") ||
+    !!source?.metadata?.readonly || !!source?.metadata?.system || !!source?.content.startsWith("__public:");
   const previewAvailable = isMd || shikiCodeLang !== null;
 
   // Load file on mount
@@ -247,6 +252,7 @@ export default function VSCode({ windowId }: AppComponentProps) {
 
   useAppMenuListener("vscode", ({ type }) => {
     if (type === "save") handleSave();
+    if (type === "command-palette") openPalette();
     if (type === "toggle-sidebar") setSidebarOpen(v => !v);
     if (type === "find") {
       setSidebarOpen(true); setActiveTab("search"); setCollapsed(false);
@@ -271,15 +277,54 @@ export default function VSCode({ windowId }: AppComponentProps) {
     }
   }, [fs, dispatch, windowId, modified, currentFilePath, zh]);
 
+  const commands = [
+    { label: t("menu.vscode.toggleSidebar"), run: () => setSidebarOpen(v => !v) },
+    { label: t("vscode.sidebar.explorer"), run: () => { setActiveTab("explorer"); setSidebarOpen(true); setCollapsed(false); } },
+    { label: t("vscode.activity.search"), run: () => { setActiveTab("search"); setSidebarOpen(true); setCollapsed(false); searchRef.current?.focus(); } },
+    ...(previewAvailable ? [{ label: preview ? (zh ? "显示源码" : "Show source") : t("vscode.tabs.preview"), run: () => setPreview(v => !v) }] : []),
+    ...(!isPortfolioSource && modified && fs ? [{ label: t("menu.file.save"), run: handleSave }] : []),
+    ...sidebarFiles.filter(f => f.path !== currentFilePath).map(f => ({ label: (zh ? "打开 " : "Open ") + f.name, run: () => openSidebarFile(f.path, f.name) })),
+  ].filter(c => c.label.toLowerCase().includes(palette?.trim().toLowerCase() ?? ""));
+  function execute(index: number) {
+    if (!commands[index]) return;
+    setPalette(null);
+    commands[index].run();
+  }
+
   // Line numbers
   const lines = content.split("\n");
 
   return (
     <div
       data-can-save={!isPortfolioSource && !!fs && modified}
-      className="flex h-full overflow-hidden"
+      className="relative flex h-full overflow-hidden"
       style={{ backgroundColor: "#1e1e1e", color: "#d4d4d4", fontFamily: "'SF Mono', 'Menlo', 'Monaco', 'Consolas', monospace" }}
     >
+      {palette !== null && (
+        <div className="absolute inset-0 z-30 bg-black/25" onClick={() => setPalette(null)}>
+          <div role="dialog" aria-label={t("menu.vscode.commandPalette")} className="mx-auto mt-3 w-3/4 max-w-md rounded-md border border-white/15 bg-[#222937] p-2 text-xs shadow-xl"
+            onClick={e => e.stopPropagation()}
+            onKeyDown={e => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Escape") { e.stopPropagation(); setPalette(null); }
+              if (e.target instanceof HTMLInputElement && e.key === "Enter") execute(choice);
+              if ((e.key === "ArrowUp" || e.key === "ArrowDown") && commands.length) {
+                e.preventDefault();
+                const index = (choice + (e.key === "ArrowUp" ? -1 : 1) + commands.length) % commands.length;
+                setChoice(index);
+                e.currentTarget.querySelectorAll("button")[index]?.scrollIntoView({ block: "nearest" });
+              }
+            }}>
+            <input autoFocus placeholder={t("menu.vscode.commandPalette")} className="w-full rounded border border-blue-400 p-2 outline-none" value={palette}
+              onChange={e => { setPalette(e.target.value); setChoice(0); }} />
+            <div className="mt-1 max-h-48 overflow-auto">
+              {commands.map((command, i) => <button key={command.label} onClick={() => execute(i)}
+                className={"block w-full rounded p-2 text-left hover:bg-blue-500/40 " + (i === choice ? "bg-blue-600" : "")}>{command.label}</button>)}
+              {!commands.length && <div className="p-2">{zh ? "没有匹配的命令" : "No matching commands"}</div>}
+            </div>
+          </div>
+        </div>
+      )}
       {/* Activity Bar */}
       <div
         className="flex flex-col items-center pt-2 gap-5 flex-shrink-0"
@@ -387,6 +432,7 @@ export default function VSCode({ windowId }: AppComponentProps) {
             <span className="truncate">{currentFileName}</span>
             {modified && <span style={{ color: "#e2c08d" }}>●</span>}
           </div>
+          <button title={t("menu.vscode.commandPalette")} aria-label={t("menu.vscode.commandPalette")} className="px-2 text-xs text-blue-300" onClick={openPalette}>&gt;_</button>
           {/* Spacer pushes the toggles to the right of the file tab. */}
           <div className="ml-auto" />
           {/* Minimap toggle — only meaningful in raw-edit mode (preview hides

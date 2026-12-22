@@ -374,6 +374,18 @@ export default function Terminal({ windowId, processId: _pid, meta }: AppCompone
 
   useAppMenuListener("terminal", (detail) => {
     switch (detail.type) {
+      case "help": case "history": case "ls":
+        if (!busy && !input) void runLine(detail.type);
+        break;
+      case "select-all":
+        if (busy) break;
+        if (input) {
+          inputRef.current?.focus();
+          inputRef.current?.select();
+        } else if (scrollRef.current) {
+          window.getSelection()?.selectAllChildren(scrollRef.current);
+        }
+        break;
       case "copy": case "paste": void clipboard(detail.type); break;
       case "clear": setLines([]); break;
       case "exit":  wm.closeWindow(windowId); break;
@@ -382,6 +394,7 @@ export default function Terminal({ windowId, processId: _pid, meta }: AppCompone
 
   return (
     <div
+      data-can-run={!busy && !input} data-busy={busy}
       className="h-full flex flex-col font-mono text-[13px] leading-5 cursor-text select-text"
       style={{ background: "linear-gradient(140deg, #0a1e25ed, #0c0f1cea)", color: COLORS.text, animation: "fadeIn 0.2s ease" }}
       onClick={() => { if (!window.getSelection()?.toString()) inputRef.current?.focus(); }}
