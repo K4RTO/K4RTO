@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import type { AppComponentProps } from "@/apps/registry";
-import { useT } from "@/contexts/SystemContext";
+import { GamePanel } from "@/components/shared/GamePanel";
+import { useSystem, useT } from "@/contexts/SystemContext";
 
 /**
  * 2048 — classic merge-the-tiles puzzle.
@@ -182,9 +183,15 @@ function hasAnyMove(b: Board): boolean {
   return false;
 }
 
-function hasWon(b: Board): boolean {
-  for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (b[r][c] >= 2048) return true;
-  return false;
+const CHALLENGES = [
+  { target: 32, limit: 26 },
+  { target: 64, limit: 46 },
+  { target: 128, limit: 82 },
+];
+
+function moveStatus(board: Board, moves: number, target: number, limit: number, keepPlaying: boolean): Status {
+  if (!keepPlaying && board.some(row => row.some(value => value >= target))) return "won";
+  return moves >= limit || !hasAnyMove(board) ? "over" : "playing";
 }
 
 function loadBest(): number {
@@ -197,6 +204,10 @@ function loadBest(): number {
 
 export default function Game2048(_props: AppComponentProps) {
   const t = useT();
+  const zh = useSystem().lang === "zh";
+  const [level, setLevel] = useState(0);
+  const [moves, setMoves] = useState(0);
+  const { target, limit } = CHALLENGES[level - 1] ?? { target: 2048, limit: Infinity };
   const { state } = useWindowManager();
   const active = state.windowOrder.findLast(id => state.windows.get(id)?.status !== "minimized") === _props.windowId;
   const [board, setBoard] = useState<Board>(() => initialBoard());
@@ -208,13 +219,19 @@ export default function Game2048(_props: AppComponentProps) {
   const [keepPlaying, setKeepPlaying] = useState(false);
 
   const [previous, setPrevious] = useState<{ board: Board; score: number } | null>(null);
-  const newGame = useCallback(() => {
+  function reset(nextLevel: number) {
+    setLevel(nextLevel);
+    setMoves(0);
+    setSpawnedCells(new Set());
+    setMergedCells(new Set());
+    touchStartRef.current = null;
     setPrevious(null);
     setBoard(initialBoard());
     setScore(0);
     setStatus("playing");
     setKeepPlaying(false);
-  }, []);
+  }
+  const newGame = () => reset(level);
 
   // ── Animation state ──────────────────────────────────────────────────
   // Cells that just spawned (scale-in) and cells that just absorbed a merge
@@ -245,17 +262,13 @@ export default function Game2048(_props: AppComponentProps) {
       // markers, and status all happen here in sequence, no nesting.
       setPrevious({ board: boardRef.current, score });
       setBoard(next);
-      setScore((s) => {
-        const newScore = s + result.gained;
-        setBest((prevBest) => {
-          if (newScore > prevBest) {
-            try { localStorage.setItem(STORAGE_KEY, String(newScore)); } catch {}
-            return newScore;
-          }
-          return prevBest;
-        });
-        return newScore;
-      });
+      setMoves(moves + 1);
+      const newScore = score + result.gained;
+      setScore(newScore);
+      if (!level && newScore > best) {
+        setBest(newScore);
+        try { localStorage.setItem(STORAGE_KEY, String(newScore)); } catch {}
+      }
       setSpawnedCells(spawn.spawned ? new Set([`${spawn.spawned.r},${spawn.spawned.c}`]) : new Set());
       setMergedCells(result.mergedCells);
       if (animClearTimerRef.current) clearTimeout(animClearTimerRef.current);
@@ -264,13 +277,9 @@ export default function Game2048(_props: AppComponentProps) {
         setMergedCells(new Set());
       }, 280);
 
-      if (!keepPlaying && status === "playing" && hasWon(next)) {
-        setStatus("won");
-      } else if (!hasAnyMove(next)) {
-        setStatus("over");
-      }
+      setStatus(moveStatus(next, moves + 1, target, limit, keepPlaying));
     },
-    [status, keepPlaying, score],
+    [status, keepPlaying, score, best, moves, level, target, limit],
   );
 
   // Keyboard input — global keydown so the game responds even when the inner
@@ -283,7 +292,7 @@ export default function Game2048(_props: AppComponentProps) {
       if (!active || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target instanceof HTMLElement && (e.target.isContentEditable ||
           e.target.matches("input, textarea, select") || (e.key === " " && e.target.closest("button")))) return;
-      if (document.querySelector(".login-layer, .search-panel")) return;
+      if (document.querySelector("[data-overlay],.menu-list")) return;
       const k = e.key.toLowerCase();
       let dir: Direction | null = null;
       if (e.key === "ArrowUp" || k === "w") dir = "up";
@@ -321,8 +330,8 @@ export default function Game2048(_props: AppComponentProps) {
 
   const dismissWonModal = useCallback(() => {
     setKeepPlaying(true);
-    setStatus("playing");
-  }, []);
+    setStatus(hasAnyMove(board) ? "playing" : "over");
+  }, [board]);
 
   // Flatten the board into render-friendly tiles. We give each tile a stable
   // key from (row,col) so the grid doesn't churn on every move; smarter
@@ -337,62 +346,46 @@ export default function Game2048(_props: AppComponentProps) {
   return (
     <div
       className="h-full flex flex-col select-none overflow-hidden"
-      style={{ background: "linear-gradient(135deg,#fff9ea,#f5e5d3)", padding: 20, gap: 12 }}
-      onTouchStart={onTouchStart}
-      onTouchEnd={onTouchEnd}
+      style={{ position: "relative", background: "linear-gradient(145deg,#fffbef,#f4d8bc)", padding: "8px 12px 12px", gap: 10 }}
     >
-      {/* Header: title + scores + new game */}
-      <div className="flex items-center justify-between mb-3 flex-shrink-0">
-        <div style={{ fontSize: 38, fontWeight: 800, color: "#776e65", lineHeight: 1 }}>2048</div>
-        <div className="flex items-center gap-2">
-          <ScorePill label={t("game2048.score")} value={score} />
-          <ScorePill label={t("game2048.best")} value={best} />
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between mb-3 flex-shrink-0">
-        <div style={{ fontSize: 12, color: "#776e65", lineHeight: 1.4, maxWidth: "46%" }}>
-          {t("game2048.hint")}
-        </div>
+      <GamePanel appId="game2048" level={level} onLevel={reset}
+        goal={level ? (zh ? `合成 ${target} · 剩 ${limit - moves} 步` : `Reach ${target} · ${limit - moves} moves left`) : (zh ? "方向键或滑动合成 2048" : "Arrows or swipe · 2048")}
+        result={!level || status === "playing" ? null : status === "won" ? "won" : "lost"} />
+      <div className="flex items-center justify-between flex-shrink-0">
+        <button className="tile-undo" onClick={newGame} title={t("game2048.newGame")}
+          aria-label={t("game2048.newGame")} style={{ fontSize: 20, width: 38 }}>↻</button>
+        <ScorePill label={t("game2048.score")} value={score} />
+        <ScorePill label={level ? (zh ? "最大" : "Peak") : t("game2048.best")} value={level ? Math.max(...board.flat()) : best} />
         <button className="tile-undo" disabled={!previous} onClick={() => {
           if (!previous) return;
           setBoard(previous.board);
           setScore(previous.score);
+          setMoves(moves - 1);
           setSpawnedCells(new Set());
           setMergedCells(new Set());
           setStatus("playing");
           setPrevious(null);
         }}>{t("menu.edit.undo")}</button>
-        <button
-          onClick={newGame}
-          style={{
-            background: "#8f7a66",
-            color: "#f9f6f2",
-            fontSize: 13,
-            fontWeight: 700,
-            padding: "8px 14px",
-            borderRadius: 6,
-            border: "none",
-            cursor: "pointer",
-          }}
-        >
-          {t("game2048.newGame")}
-        </button>
+
       </div>
 
       {/* Grid */}
       <div className="flex-1 min-h-0 flex items-center justify-center" style={{ containerType: "size" }}>
         <div
+          onTouchStart={onTouchStart}
+          onTouchEnd={onTouchEnd}
           style={{
+            touchAction: "none",
             position: "relative",
-            background: "#bbada0",
-            borderRadius: 8,
+            background: "linear-gradient(150deg,#b7977f,#876250)",
+            borderRadius: 18,
+            boxShadow: "inset 0 2px 3px #fff6,0 5px #6c4b40,0 10px 18px #703d2728",
             padding: 8,
             display: "grid",
             gridTemplateColumns: `repeat(${SIZE}, 1fr)`,
             gridTemplateRows: `repeat(${SIZE}, 1fr)`,
             gap: 8,
-            width: "min(100cqw, 100cqh, 360px)",
+            width: "min(100cqw, 100cqh - 6px, 420px)",
             aspectRatio: "1 / 1",
           }}
         >
@@ -412,11 +405,15 @@ export default function Game2048(_props: AppComponentProps) {
                 style={{
                   background: color.bg,
                   color: color.fg,
-                  borderRadius: 4,
+                  borderRadius: "15%",
+                  backgroundImage: v ? "linear-gradient(155deg,#fff5,transparent 48%,#712e1515)" : undefined,
+                  boxShadow: v ? "inset 0 3px 1px #fffb, inset 0 -5px 1px #63270938, 0 2px 3px #41281944" : "inset 0 3px 5px #45280f52",
+                  textShadow: v > 4 ? "0 2px 2px #722e1877" : "0 1px 1px #fff",
+                  paddingBottom: 3,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  fontSize: fs,
+                  fontSize: `min(${fs}px, ${fs / 3}cqmin)`,
                   fontWeight: 800,
                   transition: "background-color 0.12s ease",
                 }}
@@ -427,7 +424,7 @@ export default function Game2048(_props: AppComponentProps) {
           })}
 
           {/* Win overlay — dismissable, then keep playing */}
-          {status === "won" && (
+          {!level && status === "won" && (
             <Overlay
               title={t("game2048.youWin")}
               cta={t("game2048.keepPlaying")}
@@ -437,7 +434,7 @@ export default function Game2048(_props: AppComponentProps) {
             />
           )}
           {/* Game over overlay — only path forward is new game */}
-          {status === "over" && (
+          {!level && status === "over" && (
             <Overlay
               title={t("game2048.gameOver")}
               cta={t("game2048.tryAgain")}
@@ -454,10 +451,10 @@ function ScorePill({ label, value }: { label: string; value: number }) {
   return (
     <div
       style={{
-        background: "#bbada0",
+        background: "#88634e",
         color: "#f9f6f2",
-        padding: "6px 16px",
-        borderRadius: 4,
+        padding: "5px 10px",
+        borderRadius: 10,
         minWidth: 70,
         textAlign: "center",
       }}

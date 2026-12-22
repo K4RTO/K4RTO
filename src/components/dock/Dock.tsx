@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useCallback, useRef, useState, useEffect } from "react";
+import { getApp } from "@/apps/registry";
 import Image from "next/image";
 import { useProcesses } from "@/contexts/ProcessContext";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
@@ -94,7 +95,7 @@ function DockItem({ name, icon, svgIcon, isRunning, onClick, onContextMenu, scal
       onMouseLeave={() => setShowTooltip(false)}
       onClick={onClick}
       onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick?.(); } }}
-      onContextMenu={e => { e.preventDefault(); onContextMenu?.(e.clientX, e.clientY); }}
+      onContextMenu={e => { e.preventDefault(); setShowTooltip(false); onContextMenu?.(e.clientX, e.clientY); }}
     >
       {showTooltip && (
         <div
@@ -700,7 +701,8 @@ export function Dock({
       );
       const items: CtxMenuItem[] = [
         {
-          label: t("dock.ctx.newWindow"),
+          label: t(getApp(appId)?.singleInstance ? "menu.file.open" : "dock.ctx.newWindow"),
+          disabled: !onLaunchApp,
           action: () => onLaunchApp?.(appId),
         },
         { separator: true },
@@ -717,7 +719,7 @@ export function Dock({
         },
         {
           label: t("dock.ctx.hide"),
-          disabled: !isRunning,
+          disabled: !windowsForApp.some(w => w.status !== "minimized"),
           action: () => {
             windowsForApp.forEach((w) => {
               if (w.status !== "minimized") wmDispatch({ type: "MINIMIZE_WINDOW", id: w.id });
@@ -787,7 +789,8 @@ export function Dock({
                     wmDispatch({ type: "RESTORE_WINDOW", id: windowsForApp[0].id });
                     focusWindow(windowsForApp[0].id);
                   } else {
-                    focusWindow(procs[0].windowId);
+                    const top = wmState.windowOrder.findLast(id => windowsForApp.some(w => w.id === id && w.status !== "minimized"));
+                    if (top) focusWindow(top);
                   }
                 } else {
                   onLaunchApp?.(item.appId);
@@ -808,6 +811,7 @@ export function Dock({
             name={t("dock.launchpad")}
             svgIcon={<LaunchpadIconDock />}
             onClick={() => onShowLaunchpad()}
+            onContextMenu={(x,y) => setCtxMenu({x,y,items:[{label:t("menu.file.open"),action:()=>onShowLaunchpad()}]})}
             scale={getScale(dockAppItems.length)}
             baseSize={BASE_SIZE}
           />
@@ -817,6 +821,7 @@ export function Dock({
             name={t("dock.missionControl")}
             svgIcon={<MissionControlIconDock />}
             onClick={() => onShowMissionControl()}
+            onContextMenu={(x,y) => setCtxMenu({x,y,items:[{label:t("menu.file.open"),action:()=>onShowMissionControl()}]})}
             scale={getScale(dockAppItems.length + launchpadSlot)}
             baseSize={BASE_SIZE}
           />
@@ -831,6 +836,7 @@ export function Dock({
                 <DockItem
                   name={`${t(item.nameKey)}${hasItems ? ` (${trashEntryCount})` : ""}`}
                   icon={item.icon}
+                  onContextMenu={(x,y) => setCtxMenu({x,y,items:[{label:t("menu.file.open"),action:()=>onLaunchApp?.("finder",{initialPath:TRASH_DIR})}]})}
                   onClick={() => {
                     // Match macOS: clicking Trash in the dock with an existing
                     // Finder window pointed at .Trash focuses that window
@@ -887,6 +893,7 @@ export function Dock({
               key={item.nameKey}
               name={t(item.nameKey)}
               icon={item.icon}
+              onContextMenu={(x,y) => setCtxMenu({x,y,items:[{label:t("menu.file.open"),action:()=>onLaunchApp?.("finder",{initialPath:"/Users/guest/Downloads"})}]})}
               onClick={() => {
                 const existing = Array.from(wmState.windows.values()).filter(
                   (w) =>

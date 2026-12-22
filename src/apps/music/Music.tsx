@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppComponentProps } from "@/apps/registry";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
-import { useT } from "@/contexts/SystemContext";
+import { useAppMenuListener } from "@/lib/menubar/appMenu";
+import { useSystem, useT } from "@/contexts/SystemContext";
 import { VibeVisualizer } from "./VibeVisualizer";
 
 // Replace with your Spotify playlist/album/artist ID
@@ -15,7 +16,13 @@ export default function Music({ windowId }: AppComponentProps) {
   const { state } = useWindowManager();
   const t = useT();
   const windowMeta = state.windows.get(windowId)?.meta as Record<string, string> | undefined;
-  const playlistId = windowMeta?.playlistId ?? DEFAULT_PLAYLIST_ID;
+  const playlistId = windowMeta?.playlistId && /^[a-zA-Z0-9]{22}$/.test(windowMeta.playlistId) ? windowMeta.playlistId : DEFAULT_PLAYLIST_ID;
+  const zh = useSystem().lang === "zh";
+  const [library, setLibrary] = useState(false);
+  const [tint, setTint] = useState("#1ed760");
+  useAppMenuListener("music", ({ type }) => {
+    if (type === "toggle-library") setLibrary(v => !v);
+  }, windowId);
 
   // Vibe Mode toggle (procedural visual style). localStorage-backed.
   const [vizMode, setVizMode] = useState<VizMode>(() => {
@@ -27,6 +34,7 @@ export default function Music({ windowId }: AppComponentProps) {
     } catch { return "bars"; }
   });
   function setMode(m: VizMode) {
+    if (m === "off") stopCapture();
     setVizMode(m);
     try { localStorage.setItem("k4rto.music.viz", JSON.stringify(m)); } catch { /* ignore */ }
   }
@@ -45,11 +53,13 @@ export default function Music({ windowId }: AppComponentProps) {
   // the procedural visualiser is reactive — is dishonest.
 
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
-  const [captureState, setCaptureState] = useState<"idle" | "live" | "denied" | "unsupported">("idle");
+  const [captureState, setCaptureState] = useState<"pending" | "idle" | "live" | "denied" | "unsupported">("idle");
   const streamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
 
+  const request = useRef(0);
   const stopCapture = useCallback(() => {
+    request.current++;
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
     audioCtxRef.current?.close().catch(() => { /* already closed */ });
@@ -67,6 +77,8 @@ export default function Music({ windowId }: AppComponentProps) {
       setCaptureState("unsupported");
       return;
     }
+    const id = ++request.current;
+    setCaptureState("pending");
     try {
       // `video: true` is required by the API even though we only want audio —
       // we immediately stop the video track to avoid using camera/screen
@@ -75,6 +87,10 @@ export default function Music({ windowId }: AppComponentProps) {
         video: true,
         audio: true,
       });
+      if (request.current !== id) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       const audioTracks = stream.getAudioTracks();
       if (audioTracks.length === 0) {
         // The user shared a tab but forgot to check "Share tab audio", or
@@ -89,7 +105,9 @@ export default function Music({ windowId }: AppComponentProps) {
 
       // Wire up Web Audio. AudioContext stays alive until stopCapture().
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      streamRef.current = stream;
       const ctx = new AudioCtx();
+      audioCtxRef.current = ctx;
       const source = ctx.createMediaStreamSource(stream);
       const node = ctx.createAnalyser();
       node.fftSize = 2048;
@@ -103,21 +121,20 @@ export default function Music({ windowId }: AppComponentProps) {
       // bottom banner), the track ends → fall back to procedural cleanly.
       audioTracks[0].onended = () => stopCapture();
 
-      streamRef.current = stream;
-      audioCtxRef.current = ctx;
       setAnalyser(node);
       setCaptureState("live");
     } catch (e) {
       // User cancelled the share dialog OR browser blocked. Either way,
       // sit back at procedural.
       void e;
-      setCaptureState("idle");
+      if (request.current === id) stopCapture();
     }
   }, [stopCapture]);
 
   // Tear down on unmount — never leave a screen-capture track running.
   useEffect(() => {
     return () => {
+      request.current++;
       streamRef.current?.getTracks().forEach(track => track.stop());
       audioCtxRef.current?.close().catch(() => { /* ignore */ });
     };
@@ -128,6 +145,15 @@ export default function Music({ windowId }: AppComponentProps) {
 
   return (
     <div className="flex flex-col w-full h-full bg-black overflow-y-auto">
+      <div className="flex items-center justify-between px-3 py-1 text-xs text-white/80">
+        <button aria-expanded={library} onClick={() => setLibrary(v => !v)}>{library ? "▾" : "▸"} {zh ? "资料库" : "Library"}</button>
+        {vizMode !== "off" && <label className="flex items-center gap-2">{zh ? "频谱颜色" : "Visualizer color"}
+          <input type="color" className="h-5 w-6" value={tint} onChange={e => setTint(e.target.value)} />
+        </label>}
+      </div>
+      {library && <a className="bg-emerald-950 px-3 py-2 text-xs text-emerald-200" target="_blank" rel="noopener noreferrer" href={`https://open.spotify.com/playlist/${playlistId}`}>
+        {playlistId === DEFAULT_PLAYLIST_ID ? "K4RTO · " : ""}{zh ? "在 Spotify 打开当前歌单" : "Open current playlist in Spotify"} ↗
+      </a>}
       <iframe title="K4RTO · Spotify"
         src={embedUrl}
         className="flex-1 min-h-0"
@@ -151,8 +177,9 @@ export default function Music({ windowId }: AppComponentProps) {
           <div className="flex items-center justify-center flex-wrap gap-2">
             {/* Capture / Stop button. Color shifts to Spotify green when live. */}
             <button
+              disabled={captureState === "pending" || captureState === "unsupported"}
               onClick={captureState === "live" ? stopCapture : startCapture}
-              className="px-2 h-5 rounded text-[10px] font-medium"
+              className="px-2 h-5 rounded text-[10px] font-medium disabled:opacity-40"
               style={{
                 backgroundColor: captureState === "live" ? "rgba(30,215,96,0.9)" : "rgba(0,0,0,0.55)",
                 color: captureState === "live" ? "black" : "rgba(255,255,255,0.85)",
@@ -191,7 +218,7 @@ export default function Music({ windowId }: AppComponentProps) {
             </div>
           </div>
 
-          <VibeVisualizer mode={vizMode} height={vizMode === "wave" ? 44 : 54} analyser={analyser} />
+          <VibeVisualizer tint={tint} mode={vizMode} height={vizMode === "wave" ? 44 : 54} analyser={analyser} />
           <span
             className="block text-center"
             style={{

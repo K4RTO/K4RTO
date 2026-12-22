@@ -55,6 +55,7 @@ export function dispatchAppMenuAction(
 export function useAppMenuListener(
   appId: string,
   handler: (detail: AppMenuActionDetail) => void,
+  windowId?: string,
 ): void {
   // Stable ref so the listener always calls the latest handler without re-attach
   const handlerRef = useRef(handler);
@@ -64,9 +65,11 @@ export function useAppMenuListener(
     const onEvent = (e: Event) => {
       const ce = e as CustomEvent<AppMenuActionDetail>;
       if (!ce.detail || ce.detail.appId !== appId) return;
+      const front = document.querySelector<HTMLElement>(".window-glass-frame[data-front=true]");
+      if (!front || front.dataset.app !== appId || (windowId && front.dataset.windowId !== windowId)) return;
       handlerRef.current(ce.detail);
     };
     window.addEventListener(APP_MENU_EVENT, onEvent);
     return () => window.removeEventListener(APP_MENU_EVENT, onEvent);
-  }, [appId]);
+  }, [appId, windowId]);
 }

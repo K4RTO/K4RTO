@@ -4,6 +4,8 @@ import { useState, useEffect } from "react";
 import type { AppComponentProps } from "@/apps/registry";
 import { useT, useSystem } from "@/contexts/SystemContext";
 
+import { useAppMenuListener } from "@/lib/menubar/appMenu";
+
 interface CityConfig {
   key: string;
   tz: string;
@@ -43,11 +45,12 @@ function getTimeInTz(tz: string, locale: string) {
     timeZone: tz, weekday: "short", month: "short", day: "numeric",
   }).format(now);
 
-  // Day offset vs the user's local day — kept in en-CA (YYYY-MM-DD ISO) for
-  // simple Date() reparsing arithmetic. Locale-independent on purpose.
-  const localDate = new Date().toLocaleDateString("en-CA");
-  const tzDate = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(now);
-  const diff = new Date(tzDate).getDate() - new Date(localDate).getDate();
+  const calendarDay = (timeZone?: string) => {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "numeric", day: "numeric" }).formatToParts(now);
+    const part = (type: string) => Number(parts.find(p => p.type === type)?.value);
+    return Date.UTC(part("year"), part("month") - 1, part("day"));
+  };
+  const diff = (calendarDay(tz) - calendarDay()) / 86400000;
 
   return { h, m, s, timeStr, dateStr, diff };
 }
@@ -109,16 +112,43 @@ function AnalogClock({ h, m, s, id }: { h: number; m: number; s: number; id: str
   );
 }
 
-export default function Clock(_props: AppComponentProps) {
+function formatDuration(ms: number) {
+  const seconds = Math.floor(ms / 1000);
+  return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, "0")).join(":");
+}
+
+export default function Clock({ windowId }: AppComponentProps) {
   const t = useT();
   const { lang } = useSystem();
   const locale = lang === "zh" ? "zh-CN" : "en-US";
-  const [, setTick] = useState(0);
-
+  const zh = lang === "zh";
+  const [view, setView] = useState("world");
+  const [now, setNow] = useState(Date.now);
+  const [started, setStarted] = useState<number | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [laps, setLaps] = useState<number[]>([]);
+  const [seconds, setSeconds] = useState("300");
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [paused, setPaused] = useState<number | null>(null);
+  const duration = Number(seconds) * 1000;
+  const remaining = deadline === null ? paused ?? duration : Math.max(0, deadline - now);
+  const finished = deadline !== null && remaining === 0;
+  const watch = elapsed + (started === null ? 0 : Math.max(0, now - started));
+  const fast = view === "stopwatch" && started !== null;
   useEffect(() => {
-    const id = setInterval(() => setTick(v => v + 1), 1000);
+    const id = setInterval(() => setNow(Date.now()), fast ? 50 : view === "world" ? 1000 : 250);
     return () => clearInterval(id);
-  }, []);
+  }, [fast, view]);
+  useAppMenuListener("clock", ({ type }) => {
+    if (type === "view-world") setView("world");
+    if (type === "view-stopwatch") setView("stopwatch");
+    if (type === "view-timer") setView("timer");
+  }, windowId);
+
+  const reset = zh ? "重置" : "Reset";
+  const start = zh ? "开始" : "Start";
+  const pause = zh ? "暂停" : "Pause";
+  const control = "rounded-full bg-white/10 px-5 py-2 hover:bg-white/20 disabled:opacity-35";
 
   return (
     <div
@@ -139,12 +169,54 @@ export default function Clock(_props: AppComponentProps) {
           <circle cx="12" cy="12" r="10" stroke="white" strokeWidth="1.5" />
           <path d="M12 6v6l4 2" stroke="white" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
-        <span style={{ fontSize: 15, fontWeight: 600, color: "rgba(255,255,255,0.9)" }}>
-          {t("clock.worldClock")}
-        </span>
+        {["world", "stopwatch", "timer"].map(id => (
+          <button key={id} aria-pressed={view === id} className="rounded-lg px-3 py-1 text-sm aria-pressed:bg-white/20" onClick={() => setView(id)}>
+            {t(id === "world" ? "clock.worldClock" : "menu.clock." + id)}
+          </button>
+        ))}
       </div>
-
-      {/* City grid */}
+      {finished && <button aria-live="assertive" className="w-full bg-orange-400 py-2 text-black" onClick={() => setDeadline(null)}>
+        {zh ? "计时结束 · 关闭" : "Time’s up · Dismiss"}
+      </button>}
+      {view === "timer" && (
+        <div className="flex flex-col items-center gap-5 py-8">
+          <label>{zh ? "秒" : "Seconds"} <input className="w-24 rounded-md bg-white/10 p-1" type="number" min="1" max="86400" value={seconds}
+            disabled={deadline !== null || paused !== null} onChange={e => setSeconds(e.target.value)} /></label>
+          <output className="text-6xl font-light tabular-nums text-orange-300">{duration >= 1000 && duration <= 86400000 && Number.isInteger(Number(seconds)) ? formatDuration(Math.ceil(remaining / 1000) * 1000) : "—"}</output>
+          <div className="flex gap-4">
+            <button className={control} onClick={() => { setDeadline(null); setPaused(null); }}>{reset}</button>
+            <button className={control} disabled={finished || !Number.isInteger(Number(seconds)) || duration < 1000 || duration > 86400000}
+              onClick={() => {
+                const stamp = Date.now();
+                setNow(stamp);
+                if (deadline === null) { setDeadline(stamp + remaining); setPaused(null); }
+                else if (deadline > stamp) { setPaused(deadline - stamp); setDeadline(null); }
+              }}>{deadline === null ? start : pause}</button>
+          </div>
+          <small className="text-white/60">{zh ? "保持时钟打开，结束时显示提示" : "Keep Clock open for an on-screen alert"}</small>
+        </div>
+      )}
+      {view === "stopwatch" && (
+        <div className="flex flex-col items-center gap-5 py-8">
+          <div className="text-6xl font-light tabular-nums">{formatDuration(watch)}.{String(Math.floor(watch / 10) % 100).padStart(2, "0")}</div>
+          <div className="flex gap-4">
+            <button className={control} onClick={() => {
+              if (started === null) { setElapsed(0); setLaps([]); }
+              else setLaps(prev => [elapsed + Date.now() - started, ...prev]);
+            }}>{started === null ? reset : zh ? "计次" : "Lap"}</button>
+            <button className={control} onClick={() => {
+              const stamp = Date.now();
+              setNow(stamp);
+              if (started !== null) setElapsed(elapsed + stamp - started);
+              setStarted(started === null ? stamp : null);
+            }}>{started === null ? start : pause}</button>
+          </div>
+          {laps.map((ms, i) => <div key={laps.length - i} className="flex w-64 justify-between border-b border-white/10 tabular-nums">
+            <span>#{laps.length - i}</span><span>{((ms - (laps[i + 1] ?? 0)) / 1000).toFixed(2)} s</span>
+          </div>)}
+        </div>
+      )}
+      {view === "world" && (
       <div
         className="grid p-4 gap-3"
         style={{ gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))" }}
@@ -177,7 +249,7 @@ export default function Clock(_props: AppComponentProps) {
                 {dateStr}
                 {diff !== 0 && (
                   <span style={{ color: "#FF9F0A", marginLeft: 4 }}>
-                    {diff > 0 ? "+1" : "-1"}
+                    {diff > 0 ? "+" + diff : diff}
                   </span>
                 )}
               </div>
@@ -189,7 +261,7 @@ export default function Clock(_props: AppComponentProps) {
             </div>
           );
         })}
-      </div>
+      </div>)}
     </div>
   );
 }

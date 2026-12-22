@@ -68,6 +68,10 @@ const UNIT_CATEGORIES: CategoryDef[] = [
   ]},
 ];
 
+function parseQuantity(input: string) {
+  return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(input.trim()) ? Number(input) : NaN;
+}
+
 function convertUnit(value: number, cat: CategoryDef, fromId: string, toId: string): number {
   if (cat.custom) return cat.custom(value, fromId, toId);
   const from = cat.units.find((u) => u.id === fromId);
@@ -148,7 +152,7 @@ export default function Calculator({ windowId }: AppComponentProps) {
     if (action.type === "view-basic") setMode("basic");
     if (action.type === "view-scientific") setMode("sci");
     if (action.type === "view-unit") setMode("unit");
-  });
+  }, windowId);
 
   // Convenience aliases — `sci` is still used in many places below, kept as
   // a derived boolean so the existing button-rendering branches don't need
@@ -416,8 +420,8 @@ function UnitConverter({ t }: { t: (key: string, vars?: Record<string, string>) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catId]);
 
-  const value = parseFloat(input);
-  const result = isNaN(value) ? null : convertUnit(value, cat, fromId, toId);
+  const value = parseQuantity(input);
+  const result = !Number.isFinite(value) ? null : convertUnit(value, cat, fromId, toId);
 
   const selectStyle: React.CSSProperties = {
     width: "100%",
@@ -471,6 +475,8 @@ function UnitConverter({ t }: { t: (key: string, vars?: Record<string, string>) 
           value={input}
           onChange={(e) => setInput(e.target.value)}
           inputMode="decimal"
+          aria-label={t("calculator.unit.from")}
+          aria-invalid={result === null && input.length > 0}
           style={{
             flex: 1.4,
             padding: "10px 12px",
@@ -528,7 +534,7 @@ function UnitConverter({ t }: { t: (key: string, vars?: Record<string, string>) 
           setFromId(newFrom);
           setToId(newTo);
           // Also flip input ↔ result for natural "round-trip" UX, when result valid
-          if (result !== null) setInput(formatConvertedResult(result));
+          if (result !== null && Number.isFinite(result)) setInput(String(result));
         }}
         style={{
           marginTop: 8,
@@ -545,6 +551,13 @@ function UnitConverter({ t }: { t: (key: string, vars?: Record<string, string>) 
       >
         ⇅ {t("calculator.unit.swap")}
       </button>
+      <div className="mt-3 grid grid-cols-2 gap-1 text-xs text-white/80">
+        {cat.units.filter(u => u.id !== fromId && u.id !== toId).map(u => (
+          <button key={u.id} className="rounded-md bg-white/5 py-2 hover:bg-white/15" onClick={() => setToId(u.id)}>
+            {formatConvertedResult(convertUnit(value, cat, fromId, u.id))} {u.id}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

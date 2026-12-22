@@ -164,6 +164,12 @@ export default function Terminal({ windowId, processId: _pid, meta }: AppCompone
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (!busy && wm.state.windowOrder.at(-1) === windowId && document.activeElement === document.body) {
+      inputRef.current?.focus();
+    }
+  }, [busy, windowId, wm.state.windowOrder]);
+
   // Cap lines to prevent unbounded memory growth on long sessions
   const MAX_LINES = 2000;
   const appendLines = useCallback((toAppend: Line[]) => {
@@ -250,7 +256,7 @@ export default function Terminal({ windowId, processId: _pid, meta }: AppCompone
     } finally {
       setBusy(false);
     }
-  }, [buildContext, appendLines]);
+  }, [buildContext, appendLines, t]);
 
   const submit = useCallback((e: React.SyntheticEvent) => {
     e.preventDefault();
@@ -261,7 +267,7 @@ export default function Terminal({ windowId, processId: _pid, meta }: AppCompone
     const command = meta?.initialCommand?.trim();
     if (!command || initialCommandRan.current) return;
     initialCommandRan.current = true;
-    window.setTimeout(() => { void runLine(command); }, 150);
+    void runLine(command);
   }, [meta?.initialCommand, runLine]);
 
   const handleTabComplete = useCallback(() => {
@@ -341,21 +347,53 @@ export default function Terminal({ windowId, processId: _pid, meta }: AppCompone
 
   // ── MenuBar integration ───────────────────────────────────────────────
 
+  async function clipboard(action: "copy" | "paste") {
+    const field = inputRef.current;
+    if (!field) return;
+    try {
+      if (action === "copy") {
+        const selection = window.getSelection();
+        const selected = selection && scrollRef.current?.contains(selection.anchorNode) && scrollRef.current.contains(selection.focusNode)
+          ? selection.toString() : "";
+        const text = selected || input.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0) || input ||
+          lines.map(line => line.segs.map(s => s.text).join("")).join("\n");
+        if (text) await navigator.clipboard.writeText(text);
+      } else if (!field.disabled) {
+        const text = await navigator.clipboard.readText();
+        if (!field.isConnected || field.disabled) return;
+        const at = field.selectionStart ?? field.value.length;
+        const pasted = text.replace(/[\r\n]+/g, " ");
+        setInput(field.value.slice(0, at) + pasted + field.value.slice(field.selectionEnd ?? at));
+        field.focus();
+        requestAnimationFrame(() => field.setSelectionRange(at + pasted.length, at + pasted.length));
+      }
+    } catch {
+      appendLines([plain(lang === "zh" ? "剪贴板不可用，请使用系统快捷键。" : "Clipboard unavailable. Use system shortcuts.", COLORS.err)]);
+    }
+  }
+
   useAppMenuListener("terminal", (detail) => {
     switch (detail.type) {
+      case "copy": case "paste": void clipboard(detail.type); break;
       case "clear": setLines([]); break;
       case "exit":  wm.closeWindow(windowId); break;
     }
-  });
+  }, windowId);
 
   return (
     <div
       className="h-full flex flex-col font-mono text-[13px] leading-5 cursor-text select-text"
       style={{ background: "linear-gradient(140deg, #0a1e25ed, #0c0f1cea)", color: COLORS.text, animation: "fadeIn 0.2s ease" }}
-      onClick={() => inputRef.current?.focus()}
+      onClick={() => { if (!window.getSelection()?.toString()) inputRef.current?.focus(); }}
     >
       <div className="flex items-center gap-2 border-b border-white/10 px-5 py-2 text-xs text-emerald-200">
         <ToolIcon name="terminal" /><span className="truncate">{shorten(cwd)}</span>
+        <div className="ml-auto flex gap-3">
+          {["help", "ls", "history"].map(cmd => (
+            <button key={cmd} disabled={busy || !!input} className="hover:underline disabled:opacity-35" onClick={() => void runLine(cmd)}>{cmd}</button>
+          ))}
+          <button onClick={() => setLines([])}>{lang === "zh" ? "清屏" : "Clear"}</button>
+        </div>
       </div>
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-5 [overflow-wrap:anywhere]">
         {lines.map((line, i) => (

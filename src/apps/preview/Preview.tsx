@@ -83,6 +83,14 @@ export default function Preview({ windowId }: AppComponentProps) {
   const [currentPage, setCurrentPage] = useState(1);
   const [pdfError, setPdfError] = useState<string | null>(null);
 
+  const canvas = useRef<HTMLDivElement>(null);
+  function fitWidth() {
+    const viewport = canvas.current;
+    const page = viewport?.querySelector<HTMLElement>(".react-pdf__Page");
+    if (viewport && page?.offsetWidth) setScale(Math.max(.25, Math.min(4, scale * (viewport.clientWidth - 40) / page.offsetWidth)));
+  }
+  useEffect(() => { canvas.current?.scrollTo(0, 0); }, [currentPage, actualPath]);
+
   // Reset page state when file source changes
   useEffect(() => {
     setCurrentPage(1);
@@ -172,8 +180,10 @@ export default function Preview({ windowId }: AppComponentProps) {
 
   // Keyboard shortcuts (PDF only): arrows for page nav; ⌘+/-/0 for zoom; ⌘S/P for download/print
   useEffect(() => {
-    if (!isPdf) return;
+    if (!isPdf || state.windowOrder.findLast(id => state.windows.get(id)?.status !== "minimized") !== windowId) return;
     const handler = (e: KeyboardEvent) => {
+      if (document.querySelector("[data-overlay],.menu-list")) return;
+      if (e.defaultPrevented || (e.target instanceof HTMLElement && e.target.matches("input, textarea, [contenteditable]"))) return;
       if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); prevPage(); }
       if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); nextPage(); }
       if (e.metaKey && (e.key === "=" || e.key === "+")) { e.preventDefault(); zoomIn(); }
@@ -184,7 +194,7 @@ export default function Preview({ windowId }: AppComponentProps) {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [isPdf, prevPage, nextPage, zoomIn, zoomOut, resetZoom, handleDownload, handlePrint]);
+  }, [state, windowId, isPdf, prevPage, nextPage, zoomIn, zoomOut, resetZoom, handleDownload, handlePrint]);
 
   // ── MenuBar integration ───────────────────────────────────────────────
 
@@ -198,10 +208,12 @@ export default function Preview({ windowId }: AppComponentProps) {
       case "next-page":  nextPage(); break;
       case "prev-page":  prevPage(); break;
     }
-  });
+  }, windowId);
 
   return (
     <div
+      data-can-print={(isPdf || isImage) && !!actualPath}
+      data-next={currentPage < (numPages ?? 1)} data-prev={currentPage > 1}
       className="flex flex-col h-full overflow-hidden"
       style={{ backgroundColor: "rgba(19,26,44,.63)", color: "rgba(255,255,255,0.85)" }}
     >
@@ -276,13 +288,14 @@ export default function Preview({ windowId }: AppComponentProps) {
             <span className="text-[11px] mr-1 tabular-nums" style={{ color: "rgba(255,255,255,0.45)" }} aria-live="polite">
               {Math.round(scale * 100)}%
             </span>
-            <button onClick={zoomOut} className="w-7 h-7 rounded flex items-center justify-center"
+            {isPdf && <button onClick={fitWidth} disabled={!numPages} className="px-2 py-1 text-xs rounded bg-white/10 disabled:opacity-30">{lang === "zh" ? "适宽" : "Fit width"}</button>}
+            <button disabled={scale <= .25} onClick={zoomOut} className="disabled:opacity-30 w-7 h-7 rounded flex items-center justify-center"
               style={{ backgroundColor: "rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.7)" }}
               title={t("preview.zoomOut")} aria-label="Zoom out"><ZoomOutIcon /></button>
             <button onClick={resetZoom} className="w-7 h-7 rounded flex items-center justify-center"
               style={{ backgroundColor: "rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.7)" }}
               title={t("preview.actualSize")} aria-label="Actual size"><ActualSizeIcon /></button>
-            <button onClick={zoomIn} className="w-7 h-7 rounded flex items-center justify-center"
+            <button disabled={scale >= 4} onClick={zoomIn} className="disabled:opacity-30 w-7 h-7 rounded flex items-center justify-center"
               style={{ backgroundColor: "rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.7)" }}
               title={t("preview.zoomIn")} aria-label="Zoom in"><ZoomInIcon /></button>
           </div>
@@ -314,7 +327,7 @@ export default function Preview({ windowId }: AppComponentProps) {
       </div>
 
       {/* Content */}
-      <div className="preview-canvas flex-1 overflow-auto flex items-start" style={{ padding: 20 }} aria-busy={isPdf && numPages === null && !pdfError}>
+      <div ref={canvas} className="preview-canvas flex-1 overflow-auto flex items-start" style={{ padding: 20 }} aria-busy={isPdf && numPages === null && !pdfError}>
         {isPdf && actualPath ? (
           <Document
             file={actualPath}

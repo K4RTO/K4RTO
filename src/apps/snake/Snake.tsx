@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import type { AppComponentProps } from "@/apps/registry";
-import { useT } from "@/contexts/SystemContext";
+import { GamePanel } from "@/components/shared/GamePanel";
+import { useSystem, useT } from "@/contexts/SystemContext";
 
 /**
  * Snake — classic grid-based snake game.
@@ -65,6 +66,17 @@ function randomFreeCell(snake: Point[]): Point {
   return snake[0];
 }
 
+function rocks(stage: number): Point[] {
+  if (!stage) return [];
+  const cells: Point[] = [];
+  for (let i = 0; i < stage + 2; i++) {
+    cells.push({x: 3 + i, y: 5}, {x: 16 - i, y: 14});
+    if (stage > 1) cells.push({x: 14, y: 3 + i}, {x: 5, y: 16 - i});
+  }
+  if (stage === 3) cells.push({x: 10, y: 8}, {x: 10, y: 9}, {x: 10, y: 10});
+  return cells;
+}
+
 function loadBest(): number {
   if (typeof window === "undefined") return 0;
   try {
@@ -82,6 +94,10 @@ export default function Snake(_props: AppComponentProps) {
   const [score, setScore] = useState(0);
   const [best, setBest] = useState(loadBest);
   const [status, setStatus] = useState<Status>("ready");
+  const zh = useSystem().lang === "zh";
+  const [stage, setStage] = useState(0);
+  const target = [0, 3, 6, 9][stage];
+  const stones = rocks(stage);
   const [wrap, setWrap] = useState(false);
   const touch = useRef<Point | null>(null);
   useEffect(() => {
@@ -105,19 +121,22 @@ export default function Snake(_props: AppComponentProps) {
   const foodRef = useRef(food);
   useEffect(() => { foodRef.current = food; }, [food]);
 
-  const newGame = useCallback((ready = false) => {
+  const newGame = useCallback((ready = false, next = stage) => {
     const s = startSnake();
     setSnake(s);
-    setFood(randomFreeCell(s));
+    setStage(next);
+    if (next) setWrap(false);
+    setFood(next ? { x: 8, y: 10 } : randomFreeCell(s));
     setDirection("right");
     pendingDirRef.current = null;
     setScore(0);
     setStatus(ready ? "ready" : "playing");
-  }, []);
+  }, [stage]);
 
   // Game tick — only runs while status === "playing". Pause / over freezes it.
   useEffect(() => {
     if (status !== "playing") return;
+    const obstacles = rocks(stage);
     const id = setInterval(() => {
       setSnake((prev) => {
         // Apply pending direction if it's a legal turn.
@@ -139,7 +158,7 @@ export default function Snake(_props: AppComponentProps) {
           newHead.x = (newHead.x + GRID) % GRID;
           newHead.y = (newHead.y + GRID) % GRID;
         }
-        if (newHead.x < 0 || newHead.x >= GRID || newHead.y < 0 || newHead.y >= GRID) {
+        if (obstacles.some(p => p.x === newHead.x && p.y === newHead.y) || newHead.x < 0 || newHead.x >= GRID || newHead.y < 0 || newHead.y >= GRID) {
           setStatus("over");
           return prev;
         }
@@ -167,17 +186,17 @@ export default function Snake(_props: AppComponentProps) {
             });
             return ns;
           });
-          if (newSnake.length === GRID * GRID) setStatus("won");
-          else setFood(randomFreeCell(newSnake));
+          if ((target && newSnake.length - 3 >= target) || newSnake.length === GRID * GRID) setStatus("won");
+          else setFood(randomFreeCell([...newSnake, ...obstacles]));
         }
         return newSnake;
       });
-    }, TICK_MS);
+    }, stage ? 182 - stage * 18 : TICK_MS);
     return () => clearInterval(id);
     // Intentionally NOT depending on food — food changes go through foodRef
     // so the interval keeps its current cadence instead of being torn down
     // and restarted on every eat.
-  }, [status, wrap]);
+  }, [status, wrap, stage, target]);
 
   const turn = useCallback((dir: Direction) => {
     pendingDirRef.current = dir;
@@ -191,7 +210,7 @@ export default function Snake(_props: AppComponentProps) {
       if (!active || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target instanceof HTMLElement && (e.target.isContentEditable ||
           e.target.matches("input, textarea, select") || (e.key === " " && e.target.closest("button")))) return;
-      if (document.querySelector(".login-layer, .search-panel")) return;
+      if (document.querySelector("[data-overlay],.menu-list")) return;
       const k = e.key.toLowerCase();
       let dir: Direction | null = null;
       if (e.key === "ArrowUp" || k === "w") dir = "up";
@@ -217,14 +236,18 @@ export default function Snake(_props: AppComponentProps) {
 
   return (
     <div className="snake-arena">
+      <GamePanel appId="snake" level={stage} onLevel={n => newGame(true, n)}
+        goal={stage ? (zh ? "果实 " : "Fruit ") + score + " / " + target : (zh ? "自由探索" : "Free play")}
+        result={status === "won" ? "won" : status === "over" ? "lost" : null} />
       <header>
         <strong>{t("snake.title")}</strong>
         <div>{t("snake.score")}<b>{score}</b></div>
         <div>{t("snake.best")}<b>{best}</b></div>
       </header>
       <section>
+        {stage ? <span style={{marginRight:"auto", fontSize:12}}>{zh ? "避开岩石" : "Avoid rocks"}</span> :
         <button disabled={status !== "ready" && !finished} aria-pressed={wrap}
-          onClick={() => setWrap(!wrap)}>{t(wrap ? "snake.wrap" : "snake.classic")}</button>
+          onClick={() => setWrap(!wrap)}>{t(wrap ? "snake.wrap" : "snake.classic")}</button>}
         {status === "playing" && <button onClick={() => setStatus("paused")}>{t("game.pause")}</button>}
         {status !== "ready" && <button onClick={() => newGame(true)}>{t("snake.newGame")}</button>}
       </section>
@@ -240,11 +263,27 @@ export default function Snake(_props: AppComponentProps) {
           turn(Math.abs(dx) > Math.abs(dy) ? dx > 0 ? "right" : "left" : dy > 0 ? "down" : "up");
         }}>
         <svg viewBox="0 0 400 400" aria-hidden="true">
+          <defs>
+            <radialGradient id="jade-scale" cx="35%" cy="22%" r="80%">
+              <stop stopColor="#b2ffda"/><stop offset=".53" stopColor="#26d7a5"/><stop offset="1" stopColor="#087c74"/>
+            </radialGradient>
+          </defs>
+          {stones.map(p => <g key={p.x + "-" + p.y} transform={`translate(${p.x*20} ${p.y*20})`}>
+            <path d="M1 7L7 1H15L19 6V16L13 19H4L1 15Z" fill="#557381"/>
+            <path d="M1 7L7 1H15L19 6L9 10Z" fill="#96bec6"/>
+            <path d="M9 10L19 6V16L13 19Z" fill="#314955"/>
+          </g>)}
+          {snake.slice(1).map((p,i) => Math.abs(p.x-snake[i].x)+Math.abs(p.y-snake[i].y) === 1 &&
+            <line key={i} x1={p.x*20+10} y1={p.y*20+10} x2={snake[i].x*20+10} y2={snake[i].y*20+10} stroke="#11a087" strokeWidth="15" />)}
           {snake.map(({ x, y }, i) => (
             <g key={i} transform={`translate(${x * 20 + 10} ${y * 20 + 10}) rotate(${i ? 0 : angle})`}>
-              <rect x="-9.5" y="-9.5" width="19" height="19" rx={i ? 6 : 8}
-                fill={i ? "#3adcb2" : "#cbff86"} opacity={1 - i / snake.length * .55} />
-              {!i && <><circle cx="4" cy="-4" r="2" /><circle cx="4" cy="4" r="2" /></>}
+              {i ? <circle r={i === snake.length-1 ? 7 : 9.5} fill="url(#jade-scale)"/> :
+                <>
+                  <rect x="-10" y="-10" width="20" height="20" rx="8" fill="#b8fa79"/>
+                  <path d="M-7 0L-4 -4L0 0L-4 4Z" fill="#54bd66"/>
+                  {[-5,5].map(y => <g key={y}><circle cx="4" cy={y} r="3.8" fill="white"/>
+                    <circle cx="5" cy={y} r="2.6" fill="#092e34"/><circle cx="5" cy={y-1} r=".9" fill="white"/></g>)}
+                </>}
             </g>
           ))}
           {status !== "won" && <g transform={`translate(${food.x * 20 + 10} ${food.y * 20 + 10})`}>
@@ -253,7 +292,7 @@ export default function Snake(_props: AppComponentProps) {
             <path d="M0 -6 Q0 -11 7 -10 Q6 -5 0 -6" fill="#aced74"/>
           </g>}
         </svg>
-        {status !== "playing" && <div className="snake-prompt">
+        {status !== "playing" && !(stage && finished) && <div className="snake-prompt">
           <strong>{t(finished ? status === "won" ? "snake.won" : "snake.gameOver" : status === "ready" ? "snake.goal" : "snake.paused")}</strong>
           {finished && <span>{t("snake.score")} · {score}</span>}
           <button onClick={() => finished ? newGame() : setStatus("playing")}>

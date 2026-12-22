@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppComponentProps } from "@/apps/registry";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import { useFileSystemOptional } from "@/contexts/FileSystemContext";
-import { useT } from "@/contexts/SystemContext";
+import { useAppMenuListener } from "@/lib/menubar/appMenu";
+import { useSystem, useT } from "@/contexts/SystemContext";
 import CodeView from "./CodeView";
 import { Minimap } from "./Minimap";
 import { langFromExt as shikiLang } from "./shiki";
@@ -115,6 +116,11 @@ function FileIconSmall() {
 
 // ── Main Component ────────────────────────────────────────────────────────────
 export default function VSCode({ windowId }: AppComponentProps) {
+  const zh = useSystem().lang === "zh";
+  const searchRef = useRef<HTMLInputElement>(null);
+  const gutter = useRef<HTMLDivElement>(null);
+  const loaded = useRef(false);
+  const [collapsed, setCollapsed] = useState(false);
   const { state, dispatch } = useWindowManager();
   const fs = useFileSystemOptional();
   const t = useT();
@@ -159,6 +165,8 @@ export default function VSCode({ windowId }: AppComponentProps) {
 
   // Load file on mount
   useEffect(() => {
+    if (!fs || loaded.current) return;
+    loaded.current = true;
     // Default behavior when VSCode is launched without a file (Dock click,
     // Spotlight, etc.): open the first K4RTO portfolio sample so the user
     // lands directly on showcase code instead of an empty editor.
@@ -186,7 +194,7 @@ export default function VSCode({ windowId }: AppComponentProps) {
     const dir = effectivePath.split("/").slice(0, -1).join("/") || "/";
     if (fs.exists(dir)) {
       const entries = fs.readDir(dir)
-        .filter(e => e.type === "file")
+        .filter(e => e.type === "file" && !fs.readFile(e.path)?.startsWith("__public:"))
         .map(e => ({ name: e.name, path: e.path }));
       setSidebarFiles(entries);
     }
@@ -223,7 +231,7 @@ export default function VSCode({ windowId }: AppComponentProps) {
       handleSave();
     }
     // Tab key → insert 2 spaces
-    if (e.key === "Tab") {
+    if (e.key === "Tab" && !isPortfolioSource) {
       e.preventDefault();
       const ta = e.currentTarget;
       const start = ta.selectionStart;
@@ -235,14 +243,25 @@ export default function VSCode({ windowId }: AppComponentProps) {
         ta.selectionStart = ta.selectionEnd = start + 2;
       });
     }
-  }, [handleSave]);
+  }, [handleSave, isPortfolioSource]);
+
+  useAppMenuListener("vscode", ({ type }) => {
+    if (type === "save") handleSave();
+    if (type === "toggle-sidebar") setSidebarOpen(v => !v);
+    if (type === "find") {
+      setSidebarOpen(true); setActiveTab("search"); setCollapsed(false);
+      searchRef.current?.focus(); searchRef.current?.select();
+    }
+  }, windowId);
 
   const openSidebarFile = useCallback((path: string, name: string) => {
-    if (!fs) return;
+    if (!fs || path === currentFilePath) return;
+    if (modified && !window.confirm(zh ? "放弃未保存的更改？" : "Discard unsaved changes?")) return;
     const raw = fs.readFile(path);
     if (raw !== null && !raw.startsWith("__public:")) {
       setContent(raw);
       setModified(false);
+      setCursor({ line: 1, col: 1 });
       setCurrentFileName(name);
       setCurrentFilePath(path);
       dispatch({ type: "SET_TITLE", id: windowId, title: name });
@@ -250,13 +269,14 @@ export default function VSCode({ windowId }: AppComponentProps) {
       // other files start in edit mode.
       setPreview(path.startsWith("/Users/guest/K4RTO/Source/"));
     }
-  }, [fs, dispatch, windowId]);
+  }, [fs, dispatch, windowId, modified, currentFilePath, zh]);
 
   // Line numbers
   const lines = content.split("\n");
 
   return (
     <div
+      data-can-save={!isPortfolioSource && !!fs && modified}
       className="flex h-full overflow-hidden"
       style={{ backgroundColor: "#1e1e1e", color: "#d4d4d4", fontFamily: "'SF Mono', 'Menlo', 'Monaco', 'Consolas', monospace" }}
     >
@@ -274,7 +294,7 @@ export default function VSCode({ windowId }: AppComponentProps) {
         ).map(([id, icon]) => (
           <button
             key={id}
-            onClick={() => { setActiveTab(id); setSidebarOpen(a => id === activeTab ? !a : true); }}
+            onClick={() => { setCollapsed(false); setActiveTab(id); setSidebarOpen(a => id === activeTab ? !a : true); }}
             className="w-10 h-10 flex items-center justify-center rounded"
             style={{ color: activeTab === id && sidebarOpen ? "#ffffff" : "rgba(255,255,255,0.45)" }}
             title={
@@ -302,7 +322,7 @@ export default function VSCode({ windowId }: AppComponentProps) {
             {t(activeTab === "explorer" ? "vscode.sidebar.explorer" : activeTab === "search" ? "vscode.activity.search" : "vscode.activity.git")}
           </div>
 
-          {activeTab === "search" && <input className="code-search" type="search" autoFocus
+          {activeTab === "search" && <input ref={searchRef} className="code-search" type="search" autoFocus
             placeholder={t("vscode.activity.search")} value={query} onChange={e => setQuery(e.target.value)} />}
           {activeTab === "git" ? (
             <a className="code-source" href="https://github.com/K4RTO/K4RTO" target="_blank" rel="noopener noreferrer">
@@ -310,18 +330,18 @@ export default function VSCode({ windowId }: AppComponentProps) {
             </a>
           ) : (
           <div className="flex-1 overflow-y-auto">
-            <div
+            <button onClick={() => setCollapsed(v => !v)} aria-expanded={!collapsed}
               className="flex items-center gap-1 px-4 py-1 select-none text-[12px]"
               title={currentFilePath.split("/").slice(0, -1).join("/") || "/"}
             >
-              <ChevronDown />
+              {collapsed ? <ChevronRight2 /> : <ChevronDown />}
               <span className="uppercase text-[11px] tracking-wider truncate" style={{ color: "rgba(255,255,255,0.5)" }}>
                 {currentFilePath.startsWith(`${PORTFOLIO_SOURCE_ROOT}/`)
                   ? "K4RTO · Source"
                   : (currentFilePath.split("/").slice(0, -1).pop() || "Files")}
               </span>
-            </div>
-            {visibleFiles.map(f => (
+            </button>
+            {!collapsed && visibleFiles.map(f => (
               <button
                 key={f.path}
                 onClick={() => openSidebarFile(f.path, f.name)}
@@ -371,7 +391,7 @@ export default function VSCode({ windowId }: AppComponentProps) {
           <div className="ml-auto" />
           {/* Minimap toggle — only meaningful in raw-edit mode (preview hides
               the textarea so there's nothing for the minimap to mirror). */}
-          {!preview && (
+          {!preview && lines.length > 30 && (
             <button
               onClick={() => setMinimapOn(v => !v)}
               className="mr-1 px-2 py-1 rounded text-[11px]"
@@ -397,7 +417,7 @@ export default function VSCode({ windowId }: AppComponentProps) {
               }}
               title={isPortfolioSource ? t("vscode.tooltip.portfolioReadOnly") : undefined}
             >
-              {preview ? t("vscode.tabs.edit") : t("vscode.tabs.preview")}
+              {preview ? isPortfolioSource ? (zh ? "源码" : "Source") : t("vscode.tabs.edit") : t("vscode.tabs.preview")}
             </button>
           )}
         </div>
@@ -412,7 +432,7 @@ export default function VSCode({ windowId }: AppComponentProps) {
             <div className="flex h-full overflow-hidden">
               {/* Line numbers */}
               <div
-                className="flex-shrink-0 py-2 text-right text-[12px] select-none"
+                ref={gutter} className="overflow-hidden flex-shrink-0 py-2 text-right text-[12px] select-none"
                 style={{ width: 48, paddingRight: 12, color: "rgba(255,255,255,0.2)", lineHeight: "18px", paddingTop: 8, backgroundColor: "#1e1e1e", userSelect: "none" }}
               >
                 {lines.map((_, i) => (
@@ -421,7 +441,8 @@ export default function VSCode({ windowId }: AppComponentProps) {
               </div>
               {/* Textarea */}
               <textarea
-                ref={taRef}
+                ref={taRef} key={currentFilePath} wrap="off"
+                onScroll={e => { if (gutter.current) gutter.current.scrollTop = e.currentTarget.scrollTop; }}
                 value={content}
                 readOnly={isPortfolioSource}
                 onChange={e => handleChange(e.target.value)}
@@ -460,7 +481,8 @@ export default function VSCode({ windowId }: AppComponentProps) {
           style={{ height: 22, backgroundColor: "#007acc", color: "rgba(255,255,255,0.9)", fontSize: 11 }}
         >
           <div className="flex items-center gap-3">
-            <span>{t("vscode.status.branch")}</span>
+            {isPortfolioSource ? <span>K4RTO · {zh ? "只读" : "Read only"}</span> :
+              <button onClick={handleSave} disabled={!modified || !fs} className="disabled:opacity-40">{t("menu.file.save")}</button>}
             {modified && <span>{t("vscode.status.modified")}</span>}
           </div>
           <div className="flex items-center gap-3">

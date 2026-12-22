@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AppComponentProps } from "@/apps/registry";
-import { useT } from "@/contexts/SystemContext";
+import { GamePanel } from "@/components/shared/GamePanel";
+import { useSystem, useT } from "@/contexts/SystemContext";
 
 /**
  * Minesweeper — classic Windows / macOS port of the original Microsoft game.
@@ -126,9 +127,14 @@ function floodReveal(b: Cell[][], startR: number, startC: number) {
   }
 }
 
-function checkWin(b: Cell[][]): boolean {
-  for (const row of b) for (const c of row) if (!c.mine && !c.revealed) return false;
-  return true;
+const CHALLENGES = [
+  { rows: 8, cols: 8, mines: 8, target: 42 },
+  { rows: 9, cols: 10, mines: 14, target: 68 },
+  { rows: 10, cols: 11, mines: 20, target: 90 },
+];
+
+function countSafe(board: Cell[][]) {
+  return board.flat().filter(cell => cell.revealed && !cell.mine).length;
 }
 
 function loadBest(diff: Difficulty): number | null {
@@ -149,7 +155,10 @@ const NUM_COLORS: Record<number, string> = {
 export default function Minesweeper(_props: AppComponentProps) {
   const t = useT();
   const [difficulty, setDifficulty] = useState<Difficulty>("beginner");
-  const preset = PRESETS[difficulty];
+  const zh = useSystem().lang === "zh";
+  const [level, setLevel] = useState(0);
+  const preset = CHALLENGES[level - 1] ?? PRESETS[difficulty];
+  const target = level ? CHALLENGES[level - 1].target : preset.rows * preset.cols - preset.mines;
   const [flagMode, setFlagMode] = useState(false);
   const [board, setBoard] = useState<Cell[][]>(() => makeEmptyBoard(preset.rows, preset.cols));
   const [status, setStatus] = useState<Status>("ready");
@@ -157,15 +166,17 @@ export default function Minesweeper(_props: AppComponentProps) {
   const [elapsed, setElapsed] = useState(0);
   const [best, setBest] = useState<number | null>(() => loadBest("beginner"));
 
-  // Reset board whenever difficulty changes — also resets the run state.
-  useEffect(() => {
+  function reset(nextLevel: number, diff = difficulty) {
+    const next = CHALLENGES[nextLevel - 1] ?? PRESETS[diff];
+    setLevel(nextLevel);
+    setDifficulty(diff);
     setFlagMode(false);
-    setBoard(makeEmptyBoard(preset.rows, preset.cols));
+    setBoard(makeEmptyBoard(next.rows, next.cols));
     setStatus("ready");
     setStartTime(null);
     setElapsed(0);
-    setBest(loadBest(difficulty));
-  }, [difficulty, preset.rows, preset.cols]);
+    setBest(loadBest(diff));
+  }
 
   // Live elapsed-time counter while the user is mid-game. Cheap: a single
   // 250ms interval reading wall-clock; no timer math needed elsewhere.
@@ -175,55 +186,33 @@ export default function Minesweeper(_props: AppComponentProps) {
     return () => clearInterval(id);
   }, [status, startTime]);
 
-  const newGame = useCallback(() => {
-    setFlagMode(false);
-    setBoard(makeEmptyBoard(preset.rows, preset.cols));
-    setStatus("ready");
-    setStartTime(null);
-    setElapsed(0);
-  }, [preset.rows, preset.cols]);
-
-  const handleReveal = useCallback(
-    (r: number, c: number) => {
-      if (status === "won" || status === "lost") return;
-      setBoard((prev) => {
-        // First-click safe area: plant mines now, AVOIDING the clicked cell.
-        // Capture the start time as a LOCAL var — the state-level `startTime`
-        // is still null at this point in the same handler call, so a first-
-        // click-that-immediately-wins (rare on Beginner with massive flood)
-        // would otherwise record `elapsed = 0`.
-        if (prev[r][c].flagged || prev[r][c].revealed) return prev;
-        const working = cloneBoard(prev);
-        let runStart = startTime;
-        if (status === "ready") {
-          plantMines(working, r, c, preset.mines);
-          setStatus("playing");
-          runStart = Date.now();
-          setStartTime(runStart);
+  function handleReveal(r: number, c: number) {
+    if (status === "won" || status === "lost" || board[r][c].flagged || board[r][c].revealed) return;
+    const working = cloneBoard(board);
+    const runStart = startTime ?? Date.now();
+    if (status === "ready") {
+      plantMines(working, r, c, preset.mines);
+      setStatus("playing");
+      setStartTime(runStart);
+    }
+    if (working[r][c].mine) {
+      for (const row of working) for (const cell of row) if (cell.mine) cell.revealed = true;
+      setStatus("lost");
+    } else {
+      floodReveal(working, r, c);
+      if (countSafe(working) >= target) {
+        setStatus("won");
+        const seconds = Math.floor((Date.now() - runStart) / 1000);
+        setElapsed(seconds);
+        const current = loadBest(difficulty);
+        if (!level && (current === null || seconds < current)) {
+          try { localStorage.setItem(STORAGE_KEY_PREFIX + difficulty, String(seconds)); } catch {}
+          setBest(seconds);
         }
-        const cell = working[r][c];
-        if (cell.mine) {
-          // Reveal every mine on loss so the user can see what they hit.
-          for (const row of working) for (const cl of row) if (cl.mine) cl.revealed = true;
-          setStatus("lost");
-          return working;
-        }
-        floodReveal(working, r, c);
-        if (checkWin(working)) {
-          setStatus("won");
-          // Persist best time if better than the saved one.
-          const finalElapsed = runStart !== null ? Math.floor((Date.now() - runStart) / 1000) : 0;
-          const current = loadBest(difficulty);
-          if (current === null || finalElapsed < current) {
-            try { localStorage.setItem(STORAGE_KEY_PREFIX + difficulty, String(finalElapsed)); } catch {}
-            setBest(finalElapsed);
-          }
-        }
-        return working;
-      });
-    },
-    [status, preset.mines, difficulty, startTime],
-  );
+      }
+    }
+    setBoard(working);
+  }
 
   const handleFlag = useCallback(
     (r: number, c: number) => {
@@ -246,29 +235,31 @@ export default function Minesweeper(_props: AppComponentProps) {
   }, [board]);
   const minesRemaining = preset.mines - flagCount;
 
-  // Compute pixel-level cell size from the preset so Expert (16×30) fits the
-  // window. Caps at 32 for tiny grids (Beginner shouldn't render giant cells).
-  const cellSize = difficulty === "expert" ? 22 : difficulty === "intermediate" ? 26 : 30;
+  const cellSize = level ? 36 : difficulty === "expert" ? 22 : difficulty === "intermediate" ? 26 : 34;
+  const progress = `${countSafe(board)}/${target}`;
 
   return (
     <div
-      className="h-full flex flex-col select-none overflow-auto"
-      style={{ background: "linear-gradient(145deg,#ecf1f7,#b6c1d0)", padding: 20, gap: 12 }}
+      className="h-full flex flex-col select-none overflow-hidden"
+      style={{ position: "relative", background: "linear-gradient(145deg,#ebfafc,#b2d0df)", padding: 8, gap: 8 }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Difficulty toolbar */}
-      <div className="flex items-center flex-wrap gap-2 mb-3 flex-shrink-0">
-        {(Object.keys(PRESETS) as Difficulty[]).map((d) => (
+      <GamePanel appId="minesweeper" level={level} onLevel={n => reset(n)}
+        goal={zh ? `探明安全格 ${progress}` : `Safe cells ${progress}`}
+        result={level && (status === "won" || status === "lost") ? status : null} />
+      <div className="flex items-center justify-center flex-wrap gap-2 flex-shrink-0">
+        {!level && (Object.keys(PRESETS) as Difficulty[]).map((d) => (
           <button
             key={d}
-            onClick={() => setDifficulty(d)}
+            onClick={() => reset(0, d)}
             style={{
-              padding: "6px 12px",
+              padding: "6px 8px",
+              borderRadius: 8,
               fontSize: 12,
               fontWeight: 600,
-              border: "1px solid #808080",
-              background: difficulty === d ? "#fff" : "#dcdcdc",
-              color: "#000",
+              border: "1px solid #98b6c4",
+              background: difficulty === d ? "#21556a" : "#fff9",
+              color: difficulty === d ? "white" : "#21556a",
               cursor: "pointer",
             }}
           >
@@ -282,23 +273,20 @@ export default function Minesweeper(_props: AppComponentProps) {
 
       {/* Score panel — mines remaining, smiley reset, timer (classic LED look) */}
       <div
-        className="flex items-center justify-between mb-3 flex-shrink-0"
+        className="flex items-center justify-between flex-shrink-0"
         style={{
-          background: "#c0c0c0",
-          border: "3px inset #808080",
-          padding: "6px 10px",
+          background: "#36657b",
+          borderRadius: 16,
+          padding: "1px 14px",
         }}
       >
         <LedReadout value={minesRemaining} />
         <button
-          onClick={newGame}
+          onClick={() => reset(level)}
           className="ms-smiley-press"
           style={{
-            fontSize: 22,
-            width: 36,
-            height: 36,
-            background: "#dcdcdc",
-            border: "2px outset #fff",
+            width: 64,
+            height: 54,
             cursor: "pointer",
             lineHeight: 1,
             transition: "transform 0.06s ease-out",
@@ -306,20 +294,21 @@ export default function Minesweeper(_props: AppComponentProps) {
           title={t("minesweeper.newGame")}
           aria-label={t("minesweeper.newGame")}
         >
-          {status === "lost" ? "😵" : status === "won" ? "😎" : "🙂"}
+          <SurveyBot status={status} />
         </button>
         <LedReadout value={Math.min(elapsed, 999)} />
       </div>
 
-      {/* Grid */}
+      {/* Keep the controls visible while panning large boards. */}
+      <div style={{ flex: 1, minHeight: 0, overflow: "auto", display: "flex", containerType: "size" }}>
       <div
         className="inline-block shrink-0 self-start"
         style={{
-          marginInline: "auto",
+          margin: "auto",
           width: "max-content",
-          border: "3px inset #808080",
-          background: "#808080",
-          padding: 2,
+          border: "4px solid #436f83",
+          borderRadius: 10,
+          background: "#668fa3",
         }}
       >
         {board.map((row, r) => (
@@ -328,7 +317,8 @@ export default function Minesweeper(_props: AppComponentProps) {
               <CellButton
                 key={c}
                 cell={cell}
-                size={cellSize}
+                size={`clamp(26px, min((100cqw - 8px) / ${preset.cols}, (100cqh - 8px) / ${preset.rows}), ${cellSize}px)`}
+                label={`${r + 1}, ${c + 1} · ${cell.flagged ? t("game.flag") : cell.revealed ? (cell.mine ? "✹" : cell.neighbors) : (zh ? "未探明" : "Covered")}`}
                 onReveal={() => flagMode ? handleFlag(r, c) : handleReveal(r, c)}
                 onFlag={() => handleFlag(r, c)}
               />
@@ -337,10 +327,11 @@ export default function Minesweeper(_props: AppComponentProps) {
         ))}
       </div>
 
+      </div>
       {/* Footer hint + best time */}
-      <div className="mt-3 flex items-center justify-between text-[11px] flex-shrink-0" style={{ color: "#000" }}>
+      <div className="flex items-center justify-between text-[11px] flex-shrink-0" style={{ color: "#000" }}>
         <span>{t("minesweeper.hint")}</span>
-        {best !== null && (
+        {!level && best !== null && (
           <span style={{ fontWeight: 600 }}>
             {t("minesweeper.best", { n: String(best) })}
           </span>
@@ -350,7 +341,24 @@ export default function Minesweeper(_props: AppComponentProps) {
   );
 }
 
-/** Classic Minesweeper LED display — three-digit, leading zeros, red on black. */
+function SurveyBot({ status }: { status: Status }) {
+  return (
+    <svg viewBox="0 0 72 60" width="100%" height="100%" aria-hidden="true">
+      <ellipse cx="36" cy="55" rx="23" ry="4" fill="#123745" />
+      <path d="M36 17V7" stroke="#bddfea" strokeWidth="4" />
+      <circle cx="36" cy="6" r="5" fill={status === "lost" ? "#ff775a" : "#ffcb51"} />
+      <circle cx="35" cy="4" r="1.7" fill="white" />
+      <rect x="4" y="24" width="64" height="17" rx="6" fill="#f1a637" />
+      <rect x="11" y="13" width="50" height="40" rx="15" fill="#8db4c7" />
+      <rect x="11" y="12" width="50" height="36" rx="14" fill="#f1fbff" />
+      <rect x="16" y="18" width="40" height="25" rx="10" fill="#123745" />
+      <path d="M20 26Q20 21 30 21H46" stroke="#518298" strokeWidth="2" fill="none" />
+      <path d={status === "lost" ? "M25 28l6 6m0-6-6 6m16-6 6 6m0-6-6 6" : status === "won" ? "M24 32q4-8 8 0m8 0q4-8 8 0" : "M28 28v5m16-5v5"}
+        fill="none" stroke={status === "lost" ? "#ff9972" : "#85ffe2"} strokeWidth="3.5" strokeLinecap="round" />
+      <path d="M33 36q3 3 6 0" stroke="#85ffe2" strokeWidth="2" fill="none" />
+    </svg>
+  );
+}
 function LedReadout({ value }: { value: number }) {
   const sign = value < 0 ? "-" : "";
   const abs = Math.abs(value);
@@ -358,8 +366,9 @@ function LedReadout({ value }: { value: number }) {
   return (
     <span
       style={{
-        background: "#000",
-        color: "#ff3333",
+        background: "#123745",
+        borderRadius: 8,
+        color: "#85ffe2",
         fontFamily: "'Courier New', monospace",
         fontSize: 22,
         fontWeight: 700,
@@ -377,19 +386,20 @@ function LedReadout({ value }: { value: number }) {
 
 interface CellButtonProps {
   cell: Cell;
-  size: number;
+  size: string;
+  label: string;
   onReveal: () => void;
   onFlag: () => void;
 }
 
-function CellButton({ cell, size, onReveal, onFlag }: CellButtonProps) {
+function CellButton({ cell, size, label, onReveal, onFlag }: CellButtonProps) {
   let content: React.ReactNode = "";
-  let bg = "#c0c0c0";
+  let bg = "linear-gradient(150deg,#ecfbff,#92bfd3)";
   let color = "#000";
-  let border: string = "2px outset #fff";
+  let border = "1px solid #608fa8";
 
   if (cell.revealed) {
-    bg = cell.mine ? "#ff5959" : "#bdbdbd";
+    bg = cell.mine ? "#ff5959" : "#d3e7ec";
     border = "1px solid #808080";
     if (cell.mine) {
       content = "💣";
@@ -415,6 +425,7 @@ function CellButton({ cell, size, onReveal, onFlag }: CellButtonProps) {
 
   return (
     <button
+      aria-label={label}
       onClick={onReveal}
       onContextMenu={(e) => { e.preventDefault(); onFlag(); }}
       className={className}
@@ -424,7 +435,10 @@ function CellButton({ cell, size, onReveal, onFlag }: CellButtonProps) {
         background: bg,
         color,
         border,
-        fontSize: size < 24 ? 11 : 14,
+        fontSize: 14,
+        touchAction: "manipulation",
+        borderRadius: cell.revealed ? 2 : 5,
+        boxShadow: cell.revealed ? undefined : "inset 0 2px #fff9, inset 0 -3px #39658255",
         fontWeight: 700,
         padding: 0,
         lineHeight: 1,

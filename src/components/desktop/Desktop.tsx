@@ -127,7 +127,7 @@ function DesktopContent() {
       // own key listener that unlocks on any key; we don't want F4 / F3 /
       // ⌘Space to also pop overlays open underneath, leaving the user on a
       // desktop that's already cluttered the moment they unlock.
-      if (locked) return;
+      if (locked || e.defaultPrevented) return;
       // F4 opens Launchpad. Closing is handled inside Launchpad itself (so
       // it can run the exit animation cleanly); we only fire the open path
       // here when it isn't already showing. Mutually exclusive with
@@ -155,6 +155,8 @@ function DesktopContent() {
         setSpotlightOpen(v => !v);
         return;
       }
+      if (launchpadOpen || spotlightOpen || missionControlOpen || showAboutThisMac || powerState !== null ||
+          document.querySelector(".menu-list,[role=dialog]")) return;
       // Window snap shortcuts: Ctrl+Alt+Arrow snaps the focused window to a
       // half / full / restored position. Matches the macOS "Move Window to
       // Left/Right Side" menu entries (which on real macOS use Ctrl+Opt+arrow
@@ -188,8 +190,8 @@ function DesktopContent() {
           return;
         }
       }
-      if (!e.metaKey) return;
-      if (e.key === "w" || e.key === "W") {
+      if (!e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || document.querySelector(".search-panel")) return;
+      if (focusedProcess?.appId !== "safari" && (e.key === "w" || e.key === "W")) {
         e.preventDefault();
         if (focusedWindowId) closeWindow(focusedWindowId);
       }
@@ -200,10 +202,11 @@ function DesktopContent() {
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [focusedWindowId, focusedProcess, closeWindow, kill, locked, dispatch]);
+  }, [focusedWindowId, focusedProcess, closeWindow, kill, locked, dispatch, launchpadOpen, spotlightOpen, missionControlOpen, showAboutThisMac, powerState]);
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden">
+    <div className="relative w-screen h-screen overflow-hidden"
+      data-overlay={locked || launchpadOpen || spotlightOpen || missionControlOpen || showAboutThisMac || powerState !== null || undefined}>
       <Wallpaper />
       {screen !== "initial" && (
         <div inert={locked} className={screen === "locked" ? "invisible" : "contents"}>
@@ -214,23 +217,33 @@ function DesktopContent() {
             onToggleInputMethod={() => setLang(lang === "en" ? "zh" : "en")}
             onSpotlight={() => setSpotlightOpen(true)}
             onNewFinderWindow={() => launch("finder")}
-            onCloseWindow={() => { if (focusedProcess) kill(focusedProcess.id); }}
-            onMinimizeWindow={() => { if (focusedWindowId) dispatch({ type: "MINIMIZE_WINDOW", id: focusedWindowId }); }}
-            onZoomWindow={() => { if (focusedWindowId) dispatch({ type: "MAXIMIZE_WINDOW", id: focusedWindowId }); }}
+            onCalendar={() => launch("calendar")}
+            onSnap={focusedWindowId && focusedApp?.resizable !== false ? right => {
+              const width = Math.floor(window.innerWidth / 2);
+              if (state.windows.get(focusedWindowId)?.status === "maximized") dispatch({type:"RESTORE_WINDOW", id:focusedWindowId});
+              dispatch({type:"RESIZE_WINDOW", id:focusedWindowId, rect:{
+                x: right ? window.innerWidth - width : 0, y:28, width, height:window.innerHeight - 134,
+              }});
+            } : undefined}
+            onCloseWindow={focusedProcess ? () => kill(focusedProcess.id) : undefined}
+            onMinimizeWindow={focusedWindowId ? () => { if (focusedWindowId) dispatch({ type: "MINIMIZE_WINDOW", id: focusedWindowId }); } : undefined}
+            onZoomWindow={focusedWindowId && focusedApp?.resizable !== false ? () => dispatch({
+              type: state.windows.get(focusedWindowId)?.status === "maximized" ? "RESTORE_WINDOW" : "MAXIMIZE_WINDOW", id: focusedWindowId
+            }) : undefined}
             onAboutThisMac={() => setShowAboutThisMac(true)}
             onSystemSettings={() => launch("settings")}
-            onQuitApp={() => { if (focusedProcess) kill(focusedProcess.id); }}
-            onHideApp={() => { if (focusedWindowId) dispatch({ type: "MINIMIZE_WINDOW", id: focusedWindowId }); }}
-            onHideOthers={() => {
+            onQuitApp={focusedWindowId ? () => { if (focusedProcess) kill(focusedProcess.id); } : undefined}
+            onHideApp={focusedWindowId ? () => { if (focusedWindowId) dispatch({ type: "MINIMIZE_WINDOW", id: focusedWindowId }); } : undefined}
+            onHideOthers={Array.from(state.windows.values()).some(w => w.id !== focusedWindowId && w.status !== "minimized") ? () => {
               Array.from(state.windows.values())
                 .filter(w => w.id !== focusedWindowId && w.status !== "minimized")
                 .forEach(w => dispatch({ type: "MINIMIZE_WINDOW", id: w.id }));
-            }}
-            onShowAll={() => {
+            } : undefined}
+            onShowAll={Array.from(state.windows.values()).some(w => w.status === "minimized") ? () => {
               Array.from(state.windows.values())
                 .filter(w => w.status === "minimized")
                 .forEach(w => dispatch({ type: "RESTORE_WINDOW", id: w.id }));
-            }}
+            } : undefined}
             onShowLaunchpad={() => {
               setMissionControlOpen(false);
               setLaunchpadOpen(true);

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT, useSystem } from "@/contexts/SystemContext";
+import { moveMenuFocus } from "@/components/shared/ContextMenu";
 import { dispatchAppMenuAction } from "@/lib/menubar/appMenu";
 
 // --- App ID → translation key map ---
@@ -63,14 +64,14 @@ interface AppMenuSpec {
 const APP_MENU_SPECS: Record<string, AppMenuSpec> = {
   safari: {
     file: [
-      { kind: "item", labelKey: "menu.file.newWindow",       shortcut: "⌘N",   actionType: "new-window" },
+      { kind: "item", labelKey: "menu.file.newWindow",       shortcut: "⌘N",   actionType: "new-window", disabled: true },
       { kind: "item", labelKey: "menu.file.newTab",          shortcut: "⌘T",   actionType: "new-tab" },
       { kind: "item", labelKey: "menu.file.openLocation",    shortcut: "⌘L",   actionType: "focus-address" },
       { kind: "sep" },
       { kind: "item", labelKey: "menu.file.closeTab",        shortcut: "⌘W",   actionType: "close-tab" },
     ],
     edit: [
-      { kind: "item", labelKey: "menu.edit.find",            shortcut: "⌘F",   actionType: "find" },
+      { kind: "item", labelKey: "menu.edit.find",            shortcut: "⌘F",   actionType: "find", disabled: true },
     ],
     view: [
       { kind: "item", labelKey: "menu.view.reload",          shortcut: "⌘R",   actionType: "reload" },
@@ -89,11 +90,11 @@ const APP_MENU_SPECS: Record<string, AppMenuSpec> = {
   },
   textedit: {
     file: [
-      { kind: "item", labelKey: "menu.file.new",             shortcut: "⌘N",   actionType: "new", disabled: true },
+      { kind: "item", labelKey: "menu.file.new",             shortcut: "⌘N",   actionType: "new" },
       { kind: "item", labelKey: "menu.file.save",            shortcut: "⌘S",   actionType: "save" },
     ],
     edit: [
-      { kind: "item", labelKey: "menu.edit.find",            shortcut: "⌘F",   actionType: "find", disabled: true },
+      { kind: "item", labelKey: "menu.edit.find",            shortcut: "⌘F",   actionType: "find" },
     ],
   },
   terminal: {
@@ -103,8 +104,8 @@ const APP_MENU_SPECS: Record<string, AppMenuSpec> = {
       { kind: "item", labelKey: "menu.file.closeWindow",     shortcut: "⌘W",   actionType: "exit" },
     ],
     edit: [
-      { kind: "item", labelKey: "menu.edit.copy",            shortcut: "⌘C",   actionType: "copy", disabled: true },
-      { kind: "item", labelKey: "menu.edit.paste",           shortcut: "⌘V",   actionType: "paste", disabled: true },
+      { kind: "item", labelKey: "menu.edit.copy",            shortcut: "⌘C",   actionType: "copy" },
+      { kind: "item", labelKey: "menu.edit.paste",           shortcut: "⌘V",   actionType: "paste" },
     ],
   },
   calculator: {
@@ -116,10 +117,10 @@ const APP_MENU_SPECS: Record<string, AppMenuSpec> = {
   },
   calendar: {
     file: [
-      { kind: "item", labelKey: "menu.calendar.newEvent",    shortcut: "⌘N",   actionType: "new-event", disabled: true },
+      { kind: "item", labelKey: "menu.calendar.newEvent",    shortcut: "⌘N",   actionType: "new-event" },
     ],
     view: [
-      { kind: "item", labelKey: "menu.calendar.day",         shortcut: "⌘1",   actionType: "view-day", disabled: true },
+      { kind: "item", labelKey: "menu.calendar.day",         shortcut: "⌘1",   actionType: "view-day" },
       { kind: "item", labelKey: "menu.calendar.week",        shortcut: "⌘2",   actionType: "view-week", disabled: true },
       { kind: "item", labelKey: "menu.calendar.month",       shortcut: "⌘3",   actionType: "view-month" },
       { kind: "item", labelKey: "menu.calendar.year",        shortcut: "⌘4",   actionType: "view-year", disabled: true },
@@ -129,10 +130,10 @@ const APP_MENU_SPECS: Record<string, AppMenuSpec> = {
   },
   clock: {
     view: [
-      { kind: "item", labelKey: "menu.clock.worldClock",     shortcut: "⌘1",   actionType: "view-world", disabled: true },
+      { kind: "item", labelKey: "menu.clock.worldClock",     shortcut: "⌘1",   actionType: "view-world" },
       { kind: "item", labelKey: "menu.clock.alarm",          shortcut: "⌘2",   actionType: "view-alarm", disabled: true },
-      { kind: "item", labelKey: "menu.clock.stopwatch",      shortcut: "⌘3",   actionType: "view-stopwatch", disabled: true },
-      { kind: "item", labelKey: "menu.clock.timer",          shortcut: "⌘4",   actionType: "view-timer", disabled: true },
+      { kind: "item", labelKey: "menu.clock.stopwatch",      shortcut: "⌘3",   actionType: "view-stopwatch" },
+      { kind: "item", labelKey: "menu.clock.timer",          shortcut: "⌘4",   actionType: "view-timer" },
     ],
   },
   preview: {
@@ -151,36 +152,57 @@ const APP_MENU_SPECS: Record<string, AppMenuSpec> = {
   },
   vscode: {
     file: [
-      { kind: "item", labelKey: "menu.file.save",            shortcut: "⌘S",   actionType: "save", disabled: true },
+      { kind: "item", labelKey: "menu.file.save",            shortcut: "⌘S",   actionType: "save" },
     ],
     edit: [
-      { kind: "item", labelKey: "menu.edit.find",            shortcut: "⌘F",   actionType: "find", disabled: true },
+      { kind: "item", labelKey: "menu.edit.find",            shortcut: "⌘F",   actionType: "find" },
     ],
     view: [
       { kind: "item", labelKey: "menu.vscode.commandPalette",shortcut: "⌘⇧P",  actionType: "command-palette", disabled: true },
-      { kind: "item", labelKey: "menu.vscode.toggleSidebar", shortcut: "⌘B",   actionType: "toggle-sidebar", disabled: true },
+      { kind: "item", labelKey: "menu.vscode.toggleSidebar", shortcut: "⌘B",   actionType: "toggle-sidebar" },
     ],
   },
   word: {
     file: [
-      { kind: "item", labelKey: "menu.file.save",            shortcut: "⌘S",   actionType: "save", disabled: true },
+      { kind: "item", labelKey: "menu.file.save",            shortcut: "⌘S",   actionType: "save" },
       { kind: "item", labelKey: "menu.file.print",           shortcut: "⌘P",   actionType: "print", disabled: true },
     ],
     edit: [
-      { kind: "item", labelKey: "menu.edit.find",            shortcut: "⌘F",   actionType: "find", disabled: true },
+      { kind: "item", labelKey: "menu.edit.find",            shortcut: "⌘F",   actionType: "find" },
     ],
   },
   music: {
     view: [
-      { kind: "item", labelKey: "menu.music.showLibrary",    actionType: "toggle-library", disabled: true },
+      { kind: "item", labelKey: "menu.music.showLibrary",    actionType: "toggle-library" },
     ],
   },
   settings: {
     view: [
-      { kind: "item", labelKey: "menu.view.showSidebar",     shortcut: "⌥⌘S",  actionType: "toggle-sidebar", disabled: true },
+      { kind: "item", labelKey: "menu.view.showSidebar",     shortcut: "⌥⌘S",  actionType: "toggle-sidebar" },
     ],
   },
 };
+
+function frontData() {
+  if (typeof document === "undefined") return;
+  return document.querySelector<HTMLElement>(".window-glass-frame[data-front=true] .app-viewport > :first-child")?.dataset;
+}
+
+function unavailable(app: string, type: string) {
+  const data = frontData();
+  if (app === "safari") {
+    if (type === "new-tab") return data?.canTab !== "true";
+    if (type === "reload" || type === "go-home") return data?.start !== "false";
+  }
+  if (app === "notes" && type === "delete-note") return data?.canDelete !== "true";
+  if (app === "vscode" && type === "save") return data?.canSave !== "true";
+  if (app === "preview") {
+    if (type === "next-page") return data?.next !== "true";
+    if (type === "prev-page") return data?.prev !== "true";
+    return data?.canPrint !== "true";
+  }
+  return false;
+}
 
 /** Convert a per-app menu spec into rendered MenuItem[] for DropdownMenu. */
 function specToItems(
@@ -195,6 +217,7 @@ function specToItems(
       label: t(it.labelKey),
       shortcut: it.shortcut,
       disabled: it.disabled,
+      blocked: () => unavailable(appId, it.actionType),
       action: it.disabled ? undefined : () => dispatchAppMenuAction(appId, it.actionType, it.payload),
     };
   });
@@ -326,6 +349,7 @@ function StatusPopover({
 
 // --- Dropdown Menu ---
 interface MenuItem {
+  blocked?: () => boolean;
   label: string;
   shortcut?: string;
   separator?: boolean;
@@ -358,6 +382,7 @@ function DropdownMenu({
   return (
     <div
       ref={ref}
+      onKeyDown={moveMenuFocus}
       className="system-popover menu-list fixed top-8 min-w-[252px] z-[10000]"
     >
       {items.map((item, i) =>
@@ -370,7 +395,7 @@ function DropdownMenu({
         ) : (
           <button
             key={item.label + i}
-            disabled={item.disabled}
+            disabled={!!item.disabled || !item.action || item.blocked?.()}
             onClick={() => { item.action?.(); onClose(); }}
           >
             <span>{item.label}</span>
@@ -398,6 +423,8 @@ export function MenuBar({
   onCloseWindow,
   onMinimizeWindow,
   onZoomWindow,
+  onSnap,
+  onCalendar,
   onAboutThisMac,
   onSystemSettings,
   onQuitApp,
@@ -421,6 +448,8 @@ export function MenuBar({
   onCloseWindow?: () => void;
   onMinimizeWindow?: () => void;
   onZoomWindow?: () => void;
+  onSnap?: (right: boolean) => void;
+  onCalendar?: () => void;
   onAboutThisMac?: () => void;
   onSystemSettings?: () => void;
   onQuitApp?: () => void;
@@ -478,23 +507,25 @@ export function MenuBar({
   ];
 
   const isFinder = activeAppId === "finder";
+  const finder = isFinder ? frontData() : undefined;
+  const zh = useSystem().lang === "zh";
   const appSpec: AppMenuSpec | undefined = activeAppId ? APP_MENU_SPECS[activeAppId] : undefined;
 
   // ── File menu ──────────────────────────────────────────────────────────
   const finderFileMenu: MenuItem[] = [
     { label: t("menu.file.newFinderWindow"), shortcut: "⌘N", action: onNewFinderWindow },
-    { label: t("menu.file.newFolder"), shortcut: "⇧⌘N", disabled: true },
+    { label: t("menu.file.newFolder"), shortcut: "⇧⌘N", blocked: () => frontData()?.create !== "true", action: () => dispatchFinderAction("newFolder") },
     { label: t("menu.file.newTab"), shortcut: "⌘T", disabled: true },
     { label: "", separator: true },
-    { label: t("menu.file.open"), shortcut: "⌘O", disabled: true },
+    { label: t("menu.file.open"), shortcut: "⌘O", blocked: () => frontData()?.selectedFile !== "true", action: () => dispatchFinderAction("open") },
     { label: t("menu.file.closeWindow"), shortcut: "⌘W", action: onCloseWindow },
     { label: "", separator: true },
-    { label: t("menu.file.getInfo"), shortcut: "⌘I", disabled: true },
+    { label: t("menu.file.getInfo"), shortcut: "⌘I", blocked: () => frontData()?.selectedFile !== "true", action: () => dispatchFinderAction("getInfo") },
     { label: "", separator: true },
-    { label: t("menu.file.moveToTrash"), shortcut: "⌘⌫", disabled: true },
+    { label: t("menu.file.moveToTrash"), shortcut: "⌘⌫", blocked: () => frontData()?.canTrash !== "true", action: () => dispatchFinderAction("trash") },
   ];
   const fallbackFileMenu: MenuItem[] = [
-    { label: t("menu.file.newFinderWindow"), shortcut: "⌘N", disabled: true },
+    { label: t("menu.file.newFinderWindow"), shortcut: "⌘N", action: onNewFinderWindow },
     { label: t("menu.file.closeWindow"), shortcut: "⌘W", action: onCloseWindow },
   ];
   const fileMenuItems: MenuItem[] = isFinder
@@ -511,7 +542,7 @@ export function MenuBar({
     { label: t("menu.edit.paste"), shortcut: "⌘V", disabled: true },
     { label: t("menu.edit.selectAll"), shortcut: "⌘A", disabled: true },
     { label: "", separator: true },
-    { label: t("menu.edit.find"), shortcut: "⌘F", disabled: true },
+    { label: t("menu.edit.find"), shortcut: "⌘F", disabled: activeAppId !== "finder", action: () => dispatchFinderAction("find") },
   ];
   const editMenuItems: MenuItem[] = isFinder
     ? fallbackEditMenu
@@ -524,11 +555,11 @@ export function MenuBar({
     { label: t("menu.view.asColumns"), shortcut: "⌘3", disabled: true },
     { label: t("menu.view.asGallery"), shortcut: "⌘4", disabled: true },
     { label: "", separator: true },
-    { label: t("menu.view.showSidebar"), shortcut: "⌥⌘S", disabled: true },
+    { label: finder?.sidebar === "true" ? (zh ? "隐藏边栏" : "Hide Sidebar") : t("menu.view.showSidebar"), shortcut: "⌥⌘S", action: () => dispatchFinderAction("sidebar") },
     { label: t("menu.view.showPreview"), shortcut: "⇧⌘P", disabled: true },
     { label: "", separator: true },
     { label: t("menu.view.showPathBar"), shortcut: "⌥⌘P", disabled: true },
-    { label: t("menu.view.showStatusBar"), disabled: true },
+    { label: finder?.status === "true" ? (zh ? "隐藏状态栏" : "Hide Status Bar") : t("menu.view.showStatusBar"), action: () => dispatchFinderAction("status") },
   ];
   const fallbackViewMenu: MenuItem[] = [
     { label: t("menu.view.showSidebar"), shortcut: "⌥⌘S", disabled: true },
@@ -549,15 +580,15 @@ export function MenuBar({
     : [];
 
   const goMenuItems: MenuItem[] = isFinder ? [
-    { label: t("menu.go.back"), shortcut: "⌘[", action: () => dispatchFinderAction("goBack") },
-    { label: t("menu.go.forward"), shortcut: "⌘]", action: () => dispatchFinderAction("goForward") },
-    { label: t("menu.go.enclosingFolder"), shortcut: "⌘↑", disabled: true },
+    { label: t("menu.go.back"), shortcut: "⌘[", blocked: () => frontData()?.back !== "true", action: () => dispatchFinderAction("goBack") },
+    { label: t("menu.go.forward"), shortcut: "⌘]", blocked: () => frontData()?.forward !== "true", action: () => dispatchFinderAction("goForward") },
+    { label: t("menu.go.enclosingFolder"), shortcut: "⌘↑", blocked: () => !frontData()?.path || frontData()?.path === "/", action: () => dispatchFinderAction("up") },
     { label: "", separator: true },
     { label: t("menu.go.recents"), shortcut: "⇧⌘F", disabled: true },
     { label: t("menu.go.documents"), shortcut: "⇧⌘O", action: () => dispatchFinderAction("navigate", { path: "/Users/guest/Documents" }) },
     { label: t("menu.go.desktop"), shortcut: "⇧⌘D", action: () => dispatchFinderAction("navigate", { path: "/Users/guest/Desktop" }) },
     { label: t("menu.go.downloads"), shortcut: "⌥⌘L", action: () => dispatchFinderAction("navigate", { path: "/Users/guest/Downloads" }) },
-    { label: t("menu.go.home"), shortcut: "⇧⌘H", disabled: true },
+    { label: t("menu.go.home"), shortcut: "⇧⌘H", action: () => dispatchFinderAction("navigate", {path: "/Users/guest"}) },
     { label: "", separator: true },
     { label: t("menu.go.goToFolder"), shortcut: "⇧⌘G", disabled: true },
     ...launchpadGoEntry,
@@ -585,23 +616,14 @@ export function MenuBar({
       ]
     : [];
 
-  const windowMenuItems: MenuItem[] = isFinder ? [
+  const windowMenuItems: MenuItem[] = [
     { label: t("menu.window.minimize"), shortcut: "⌘M", action: onMinimizeWindow },
     { label: t("menu.window.zoom"), action: onZoomWindow },
     { label: "", separator: true },
-    { label: t("menu.window.moveLeft"), disabled: true },
-    { label: t("menu.window.moveRight"), disabled: true },
+    { label: t("menu.window.moveLeft"), disabled: !onSnap, action: () => onSnap?.(false) },
+    { label: t("menu.window.moveRight"), disabled: !onSnap, action: () => onSnap?.(true) },
     { label: "", separator: true },
-    { label: t("menu.window.bringAllToFront"), disabled: true },
-    ...missionControlEntry,
-  ] : [
-    { label: t("menu.window.minimize"), shortcut: "⌘M" },
-    { label: t("menu.window.zoom") },
-    { label: "", separator: true },
-    { label: t("menu.window.moveLeft") },
-    { label: t("menu.window.moveRight") },
-    { label: "", separator: true },
-    { label: t("menu.window.bringAllToFront") },
+    { label: t("menu.window.bringAllToFront"), action: onShowAll },
     ...missionControlEntry,
   ];
 
@@ -620,6 +642,41 @@ export function MenuBar({
     Window: windowMenuItems,
     Help: helpMenuItems,
   };
+
+  if (activeAppId === "safari") {
+    menuMap.Go = [
+      {label: t("menu.go.back"), shortcut: "⌘[", blocked: () => frontData()?.back !== "true", action: () => dispatchAppMenuAction("safari","go-back")},
+      {label: t("menu.go.forward"), shortcut: "⌘]", blocked: () => frontData()?.forward !== "true", action: () => dispatchAppMenuAction("safari","go-forward")},
+      ...launchpadGoEntry,
+    ];
+  }
+  if (activeAppId && ["snake","minesweeper","game2048","tetris"].includes(activeAppId)) {
+    menuMap.File = [
+      { label: zh ? "重新开始" : "Restart", action: () => dispatchAppMenuAction(activeAppId, "restart") },
+      { label: t("menu.file.closeWindow"), shortcut: "⌘W", action: onCloseWindow },
+    ];
+    menuMap.View = [0,1,2,3].map(level => ({
+      label: level ? (zh ? "第 " + level + " 关" : "Stage " + level) : (zh ? "经典" : "Classic"),
+      action: () => dispatchAppMenuAction(activeAppId, "stage", { level }),
+    }));
+  }
+
+  useEffect(() => {
+    function activate(e: KeyboardEvent) {
+      if (e.defaultPrevented || !e.metaKey || e.ctrlKey || e.repeat ||
+          document.querySelector("[data-overlay],[role=dialog]")) return;
+      if (["w","q","c","v","backspace","delete"].includes(e.key.toLowerCase())) return;
+      const key = ({ ArrowUp: "↑", "-": "−", "=": "+" } as Record<string,string>)[e.key] || e.key.toUpperCase();
+      const shortcut = (e.altKey ? "⌥" : "") + (e.shiftKey && key !== "+" ? "⇧" : "") + "⌘" + key;
+      const item = Object.values(menuMap).flat().find(i => i.shortcut === shortcut && i.action && !i.disabled && !i.blocked?.());
+      if (!item) return;
+      e.preventDefault();
+      item.action?.();
+      setOpenMenu(null);
+    }
+    window.addEventListener("keydown", activate);
+    return () => window.removeEventListener("keydown", activate);
+  });
 
   const standardMenus: Array<{ key: MenuKey; label: string }> = [
     { key: "File",   label: t("menubar.file") },
@@ -800,7 +857,7 @@ export function MenuBar({
             />
           )}
         </div>
-        <ClockWidget />
+        <button onClick={onCalendar} title={t("dock.calendar")}><ClockWidget /></button>
       </div>
     </header>
   );

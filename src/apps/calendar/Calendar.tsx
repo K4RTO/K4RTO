@@ -29,7 +29,7 @@ function loadEvents(): CalEvent[] {
     const v = JSON.parse(raw);
     if (!Array.isArray(v)) return [];
     return v.filter((e): e is CalEvent =>
-      e && typeof e.id === "string" && typeof e.date === "string" && typeof e.title === "string"
+      e && typeof e.id === "string" && typeof e.date === "string" && typeof e.title === "string" && (e.time == null || typeof e.time === "string")
     );
   } catch { return []; }
 }
@@ -55,7 +55,7 @@ function buildGrid(y: number, m: number): Cell[] {
   return cells;
 }
 
-export default function Calendar(_props: AppComponentProps) {
+export default function Calendar({ windowId }: AppComponentProps) {
   const t = useT();
   const { lang } = useSystem();
   // Status bar date string follows the UI lang so a zh user sees a Chinese-
@@ -65,6 +65,7 @@ export default function Calendar(_props: AppComponentProps) {
   const today = new Date();
   const td = today.getDate(), tm = today.getMonth(), ty = today.getFullYear();
 
+  const [daily, setDaily] = useState(false);
   const [vm, setVm] = useState(tm);
   const [vy, setVy] = useState(ty);
   const [sel, setSel] = useState<Cell | null>(null);
@@ -102,15 +103,14 @@ export default function Calendar(_props: AppComponentProps) {
   const [newTitle, setNewTitle] = useState("");
   const [newTime, setNewTime] = useState("");
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const validTime = !newTime || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(newTime);
   function addEvent() {
-    if (!sel || !newTitle.trim()) return;
+    if (!sel || !newTitle.trim() || !validTime) return;
     const ev: CalEvent = {
       id: `${Date.now()}-${Math.floor(Math.random() * 1e6).toString(36)}`,
       date: dateKey(sel.year, sel.month, sel.day),
       title: newTitle.trim(),
-      // Tighten the regex to reject semantically-invalid times like "25:99"
-      // (loose `\d{1,2}:\d{2}` would accept those). Hours 00-23, minutes 00-59.
-      time: /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(newTime) ? newTime : undefined,
+      time: newTime || undefined,
     };
     setEvents(prev => [...prev, ev]);
     setNewTitle("");
@@ -127,16 +127,33 @@ export default function Calendar(_props: AppComponentProps) {
   const MONTHS_S = Array.from({ length: 12 }, (_, i) => t(`cal.monthS.${i}`));
   const DAYS     = Array.from({ length: 7 },  (_, i) => t(`cal.day.${i}`));
 
-  function prevM() { if (vm === 0) { setVm(11); setVy(vy-1); } else setVm(vm-1); }
-  function nextM() { if (vm === 11) { setVm(0); setVy(vy+1); } else setVm(vm+1); }
+  const focus = sel ?? { year: ty, month: tm, day: td, current: true };
+  const agenda = eventsByDay.get(dateKey(focus.year, focus.month, focus.day)) ?? [];
+  function selectDate(c: Cell) {
+    setSel(c); setVm(c.month); setVy(c.year); setMm(c.month); setMy(c.year);
+  }
+  function moveDay(delta: number) {
+    const d = new Date(focus.year, focus.month, focus.day + delta);
+    selectDate({ year: d.getFullYear(), month: d.getMonth(), day: d.getDate(), current: true });
+  }
+  function newEvent() {
+    selectDate(focus);
+    requestAnimationFrame(() => titleInputRef.current?.focus());
+  }
+  function moveMonth(offset: number) {
+    const target = new Date(vy, vm + offset, 1);
+    selectDate({ year: target.getFullYear(), month: target.getMonth(), day: 1, current: true });
+  }
   function prevMini() { if (mm === 0) { setMm(11); setMy(my-1); } else setMm(mm-1); }
   function nextMini() { if (mm === 11) { setMm(0); setMy(my+1); } else setMm(mm+1); }
-  function goToday() { setVm(tm); setVy(ty); setMm(tm); setMy(ty); setSel(null); }
+  function goToday() { setVm(tm); setVy(ty); setMm(tm); setMy(ty); setSel({ year: ty, month: tm, day: td, current: true }); }
 
   useAppMenuListener("calendar", (detail) => {
     if (detail.type === "go-today") goToday();
-    // view-month is the only mode anyway — no-op
-  });
+    if (detail.type === "new-event") newEvent();
+    if (detail.type === "view-month") setDaily(false);
+    if (detail.type === "view-day") { selectDate(focus); setDaily(true); }
+  }, windowId);
 
   const isToday = (c: Cell) => c.day === td && c.month === tm && c.year === ty;
   const isSel = (c: Cell) => sel ? c.day === sel.day && c.month === sel.month && c.year === sel.year : false;
@@ -146,7 +163,7 @@ export default function Calendar(_props: AppComponentProps) {
     const bg = (tod && s) || tod ? "#ff3b30" : s ? "#0058d0" : "transparent";
     const col = tod || s ? "white" : c.current ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.25)";
     return (
-      <div onClick={() => setSel(c)} style={{ width: size, height: size, borderRadius: "50%", backgroundColor: bg, color: col, fontSize: size <= 22 ? 10 : 13, fontWeight: (tod || s) ? 700 : 400, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
+      <div style={{ width: size, height: size, borderRadius: "50%", backgroundColor: bg, color: col, fontSize: size <= 22 ? 10 : 13, fontWeight: (tod || s) ? 700 : 400, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
         {c.day}
       </div>
     );
@@ -166,9 +183,9 @@ export default function Calendar(_props: AppComponentProps) {
         <div className="flex-shrink-0 flex flex-col p-3 gap-3 overflow-y-auto" style={{ width: 190, backgroundColor: "rgba(96,91,124,.21)", borderRight: "1px solid rgba(255,255,255,0.08)" }}>
           {/* Mini header */}
           <div className="flex items-center justify-between">
-            <button onClick={prevMini} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.45)", cursor: "pointer", fontSize: 16, padding: "0 4px" }}><ToolIcon name="back" /></button>
+            <button aria-label={t("menu.go.back")} onClick={prevMini} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.45)", cursor: "pointer", fontSize: 16, padding: "0 4px" }}><ToolIcon name="back" /></button>
             <span style={{ fontSize: 12, fontWeight: 600, color: "rgba(255,255,255,0.8)" }}>{MONTHS_S[mm]} {my}</span>
-            <button onClick={nextMini} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.45)", cursor: "pointer", fontSize: 16, padding: "0 4px" }}><ToolIcon name="forward" /></button>
+            <button aria-label={t("menu.go.forward")} onClick={nextMini} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.45)", cursor: "pointer", fontSize: 16, padding: "0 4px" }}><ToolIcon name="forward" /></button>
           </div>
           {/* Mini weekday */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)" }}>
@@ -177,7 +194,7 @@ export default function Calendar(_props: AppComponentProps) {
           {/* Mini grid */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 1 }}>
             {miniGrid.map((c, i) => (
-              <div key={i} onClick={() => { setSel(c); setVm(c.month); setVy(c.year); }} style={{ width: 20, height: 20, borderRadius: "50%", margin: "auto", backgroundColor: isToday(c) ? "#ff3b30" : isSel(c) ? "#0058d0" : "transparent", color: c.current ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.2)", fontSize: 10, fontWeight: (isToday(c) || isSel(c)) ? 700 : 400, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
+              <div key={i} onClick={() => selectDate(c)} style={{ width: 20, height: 20, borderRadius: "50%", margin: "auto", backgroundColor: isToday(c) ? "#ff3b30" : isSel(c) ? "#0058d0" : "transparent", color: c.current ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.2)", fontSize: 10, fontWeight: (isToday(c) || isSel(c)) ? 700 : 400, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
                 {c.day}
               </div>
             ))}
@@ -203,7 +220,7 @@ export default function Calendar(_props: AppComponentProps) {
                   {list.map(ev => (
                     <div
                       key={ev.id}
-                      className="group"
+                      className="group break-all"
                       style={{
                         display: "flex",
                         alignItems: "flex-start",
@@ -220,7 +237,7 @@ export default function Calendar(_props: AppComponentProps) {
                       </div>
                       <button
                         onClick={() => deleteEvent(ev.id)}
-                        className="opacity-0 group-hover:opacity-100"
+                        className="opacity-60 hover:opacity-100"
                         style={{ background: "none", border: "none", color: "rgba(255,255,255,0.4)", cursor: "pointer", fontSize: 14, lineHeight: 1, padding: 0, transition: "opacity 0.12s" }}
                         title={t("cal.deleteEvent")}
                         aria-label={t("cal.deleteEvent")}
@@ -246,12 +263,15 @@ export default function Calendar(_props: AppComponentProps) {
                           outline: "none",
                         }}
                       />
+                      {!validTime && <small className="text-orange-300">00:00 – 23:59</small>}
                       <div style={{ display: "flex", gap: 4 }}>
                         <input
                           type="text"
                           value={newTime}
                           onChange={e => setNewTime(e.target.value)}
                           onKeyDown={e => { if (e.key === "Enter") addEvent(); }}
+                          aria-invalid={!validTime}
+                          aria-label={t("cal.eventTimeHint")}
                           placeholder="09:00"
                           maxLength={5}
                           style={{
@@ -268,7 +288,7 @@ export default function Calendar(_props: AppComponentProps) {
                         />
                         <button
                           onClick={addEvent}
-                          disabled={!newTitle.trim()}
+                          disabled={!newTitle.trim() || !validTime} className="disabled:opacity-40"
                           style={{
                             flex: 1,
                             backgroundColor: newTitle.trim() ? "#0058d0" : "rgba(255,255,255,0.06)",
@@ -292,10 +312,21 @@ export default function Calendar(_props: AppComponentProps) {
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Header */}
           <div className="month-navigation flex items-center gap-3 px-5 py-3 flex-shrink-0" style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
-            <button aria-label={t("menu.go.back")} onClick={prevM} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.5)", cursor: "pointer", fontSize: 22, padding: "0 4px" }}><ToolIcon name="back" /></button>
-            <h2 style={{ fontSize: 18, fontWeight: 700, minWidth: 210 }}>{MONTHS[vm]} {vy}</h2>
-            <button aria-label={t("menu.go.forward")} onClick={nextM} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.5)", cursor: "pointer", fontSize: 22, padding: "0 4px" }}><ToolIcon name="forward" /></button>
+            <button aria-label={t("menu.go.back")} onClick={() => daily ? moveDay(-1) : moveMonth(-1)} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.5)", cursor: "pointer", fontSize: 22, padding: "0 4px" }}><ToolIcon name="back" /></button>
+            <h2 style={{ fontSize: 15, fontWeight: 700 }} className="truncate">{daily ? selStr : MONTHS[vm] + " " + vy}</h2>
+            <button aria-label={t("menu.go.forward")} onClick={() => daily ? moveDay(1) : moveMonth(1)} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.5)", cursor: "pointer", fontSize: 22, padding: "0 4px" }}><ToolIcon name="forward" /></button>
+            <button className="ml-auto shrink-0 rounded-md bg-white/10 px-2 py-1 text-xs" onClick={() => { if (!daily) selectDate(focus); setDaily(!daily); }}>
+              {t(daily ? "menu.calendar.month" : "menu.calendar.day")}
+            </button>
+            <button className="shrink-0 rounded-md bg-white/10 px-2" aria-label={t("menu.calendar.newEvent")} onClick={newEvent}>+</button>
           </div>
+          {daily ? <div className="overflow-auto p-4">
+            {agenda.length === 0 && <p className="text-sm text-white/60">{t("cal.noEventsDay")}</p>}
+            {agenda.map(event => <div key={event.id} className="mb-2 flex gap-4 rounded-lg border-l-4 border-red-400 bg-white/5 p-3 text-sm">
+              <span className="shrink-0 tabular-nums text-white/70">{event.time || (lang === "zh" ? "全天" : "All day")}</span>
+              <span className="break-all">{event.title}</span>
+            </div>)}
+          </div> : <>
           {/* Weekday headers */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", padding: "6px 16px 0" }}>
             {DAYS.map(d => <div key={d} style={{ textAlign: "center", fontSize: 11, fontWeight: 600, color: "rgba(255,255,255,0.35)", paddingBottom: 4 }}>{d}</div>)}
@@ -307,7 +338,7 @@ export default function Calendar(_props: AppComponentProps) {
               const k = dateKey(c.year, c.month, c.day);
               const dayEvents = eventsByDay.get(k) ?? [];
               return (
-                <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "stretch", padding: 4, borderRadius: 9, background: isSel(c) ? "#357ff52b" : c.current ? "#ffffff09" : "transparent", minHeight: 0, overflow: "hidden" }}>
+                <button key={i} aria-label={k} aria-pressed={isSel(c)} onClick={() => selectDate(c)} style={{ display: "flex", flexDirection: "column", alignItems: "stretch", padding: 4, borderRadius: 9, background: isSel(c) ? "#357ff52b" : c.current ? "#ffffff09" : "transparent", minHeight: 0, overflow: "hidden" }}>
                   <div style={{ display: "flex", justifyContent: "flex-end" }}>
                     <DayDot c={c} size={30} />
                   </div>
@@ -332,10 +363,10 @@ export default function Calendar(_props: AppComponentProps) {
                       )}
                     </div>
                   )}
-                </div>
+                </button>
               );
             })}
-          </div>
+          </div></>}
         </div>
       </div>
 

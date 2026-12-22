@@ -19,6 +19,17 @@ interface ContextMenuProps {
   onClose: () => void;
 }
 
+export function moveMenuFocus(e: React.KeyboardEvent<HTMLDivElement>) {
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+  e.stopPropagation();
+  e.preventDefault();
+  const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"));
+  const index = buttons.findIndex(b => b === document.activeElement);
+  const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 :
+    (index + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
+  buttons[next]?.focus();
+}
+
 export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -46,10 +57,10 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     function escape(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
     }
-    document.addEventListener("mousedown", outside);
+    document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape);
     return () => {
-      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", escape);
     };
   }, [onClose]);
@@ -58,6 +69,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
   return createPortal(
     <div
       ref={ref}
+      onKeyDown={moveMenuFocus}
       className="system-popover menu-list fixed z-[99999] min-w-[220px] select-none"
       onContextMenu={e => { e.preventDefault(); e.stopPropagation(); }}
     >
@@ -67,7 +79,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
         <button
           key={i}
           type="button"
-          disabled={item.disabled}
+          disabled={!!item.disabled || !item.action}
           onClick={e => {
             e.stopPropagation();
             item.action?.();

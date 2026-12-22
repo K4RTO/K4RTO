@@ -5,14 +5,19 @@ import { ToolIcon } from "@/components/shared/AppIcon";
 import { useEffect, useState, useRef, useCallback } from "react";
 import type { AppComponentProps } from "@/apps/registry";
 import { useFileSystemOptional } from "@/contexts/FileSystemContext";
-import { useT } from "@/contexts/SystemContext";
+import { useSystem, useT } from "@/contexts/SystemContext";
 import { useAppMenuListener } from "@/lib/menubar/appMenu";
 
 const DOCS = "/Users/guest/Documents";
 
 function wordCount(t: string) { return t.trim() ? t.trim().split(/\s+/).length : 0; }
 
-export default function TextEdit({ meta }: AppComponentProps) {
+export default function TextEdit({ meta, windowId }: AppComponentProps) {
+  const zh = useSystem().lang === "zh";
+  const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
+  const discard = () => !modified || window.confirm(zh ? "放弃未保存的更改？" : "Discard unsaved changes?");
+  const pathRef = useRef("");
   const fs = useFileSystemOptional();
   const t = useT();
   const [content, setContent] = useState("");
@@ -31,29 +36,50 @@ export default function TextEdit({ meta }: AppComponentProps) {
   const dim = { color: "rgba(255,255,255,0.66)" } as React.CSSProperties;
   const normal = { color: "rgba(255,255,255,0.85)" } as React.CSSProperties;
 
-  const handleNew = useCallback(() => { setContent(""); setFilename(null); setModified(false); }, []);
+  function handleNew() {
+    if (!discard()) return;
+    pathRef.current = "";
+    setContent(""); setFilename(null); setModified(false); setShowOpen(false);
+  }
+
+  function findNext() {
+    const ta = taRef.current;
+    if (!ta || !query) return;
+    const text = content.toLowerCase(), term = query.toLowerCase();
+    let start = text.indexOf(term, ta.selectionEnd);
+    if (start < 0) start = text.indexOf(term);
+    if (start < 0) return;
+    ta.focus();
+    ta.setSelectionRange(start, start + query.length);
+    ta.scrollTop = content.slice(0, start).split("\n").length * fontSize * 1.6 - ta.clientHeight / 2;
+  }
 
   const handleSave = useCallback(() => {
     if (!fs) { alert("File system not available."); return; }
     let name = filename;
     if (!name) {
-      const p = window.prompt("Filename:", t("textedit.defaultFilename"));
+      const p = window.prompt(zh ? "文件名" : "Filename", t("textedit.defaultFilename"));
       if (!p?.trim()) return;
       name = p.trim();
+      if (name.includes("/") || name === "." || name === "..") return alert(zh ? "文件名无效" : "Invalid filename");
+      if (!/\.(txt|md)$/i.test(name)) name += ".txt";
+      if (fs.exists(DOCS + "/" + name)) return alert(zh ? "文件已存在" : "File already exists");
       setFilename(name);
     }
     if (!fs.exists(DOCS)) fs.mkdir(DOCS);
-    fs.writeFile(`${DOCS}/${name}`, content);
+    fs.writeFile(pathRef.current || `${DOCS}/${name}`, content);
     setModified(false);
-  }, [fs, filename, content]);
+  }, [fs, filename, content, t, zh]);
 
   useAppMenuListener("textedit", (detail) => {
     if (detail.type === "save") handleSave();
-  });
+    if (detail.type === "new") handleNew();
+    if (detail.type === "find") { search.current?.focus(); search.current?.select(); }
+  }, windowId);
 
   const handleOpen = useCallback(() => {
     if (fs && fs.exists(DOCS)) {
-      const entries = fs.readDir(DOCS).filter(e => e.type === "file" && (e.name.endsWith(".txt") || e.name.endsWith(".md")));
+      const entries = fs.readDir(DOCS).filter(e => e.type === "file" && /\.(txt|md)$/i.test(e.name));
       setOpenFiles(entries.map(e => ({ path: e.path, name: e.name })));
     } else {
       setOpenFiles([]);
@@ -61,12 +87,12 @@ export default function TextEdit({ meta }: AppComponentProps) {
     setShowOpen(true);
   }, [fs]);
 
-  const handleOpenFile = useCallback((f: { path: string; name: string }) => {
+  const handleOpenFile = (f: { path: string; name: string }) => {
     if (!fs) return;
     const raw = fs.readFile(f.path);
-    if (raw !== null) { setContent(raw); setFilename(f.name); setModified(false); }
+    if (raw !== null && discard()) { pathRef.current = f.path; setContent(raw); setFilename(f.name); setModified(false); }
     setShowOpen(false);
-  }, [fs]);
+  };
 
   useEffect(() => {
     const path = meta?.filePath;
@@ -74,6 +100,7 @@ export default function TextEdit({ meta }: AppComponentProps) {
     const raw = fs.readFile(path);
     if (raw === null) return;
     openedMetaPath.current = path;
+    pathRef.current = path;
     setContent(raw);
     setFilename(meta?.fileName ?? path.split("/").pop() ?? null);
     setModified(false);
@@ -118,6 +145,12 @@ export default function TextEdit({ meta }: AppComponentProps) {
         </div>
       </div>
 
+      <div className="flex items-center gap-3 px-4 py-2 text-xs text-white/75 bg-[#222834]">
+        <input ref={search} type="search" className="rounded px-2 py-1 bg-white/10" placeholder={t("menu.edit.find")} value={query} onChange={e => setQuery(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter") findNext(); }} />
+        <button className="disabled:opacity-30" disabled={!query || !content.toLowerCase().includes(query.toLowerCase())} onClick={findNext}>{zh ? "下一处" : "Find next"} ↓</button>
+        <span className="ml-auto">{zh ? "纯文本" : "Plain text"} · {content.split("\n").length} {zh ? "行" : "lines"}</span>
+      </div>
       {/* Editor */}
       <textarea ref={taRef} value={content} onChange={e => { setContent(e.target.value); setModified(true); }}
         placeholder={t("textedit.startTyping")} spellCheck={false}

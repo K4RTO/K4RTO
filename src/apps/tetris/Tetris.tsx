@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import type { AppComponentProps } from "@/apps/registry";
-import { useT } from "@/contexts/SystemContext";
+import { GamePanel } from "@/components/shared/GamePanel";
+import { useSystem, useT } from "@/contexts/SystemContext";
 
 /**
  * Tetris — classic 10×20 falling-block puzzle.
@@ -38,7 +39,7 @@ type Piece = {
   y: number;
 };
 type TetrominoKey = "I" | "O" | "T" | "S" | "Z" | "J" | "L";
-type Status = "playing" | "paused" | "over";
+type Status = "won" | "playing" | "paused" | "over";
 
 const COLS = 10;
 const ROWS = 20;
@@ -171,6 +172,12 @@ function clearLines(board: Board): { board: Board; cleared: number } {
  *  by current level (level + 1). */
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
+function landing(board: Board, piece: Piece) {
+  let y = piece.y;
+  while (fits(board, { ...piece, y: y + 1 })) y++;
+  return { ...piece, y };
+}
+
 function loadBest(): number {
   if (typeof window === "undefined") return 0;
   try {
@@ -197,6 +204,9 @@ export default function Tetris(_props: AppComponentProps) {
   const [nextQueue, setNextQueue] = useState<TetrominoKey[]>([]);
   const [score, setScore] = useState(0);
   const [level, setLevel] = useState(0);
+  const zh = useSystem().lang === "zh";
+  const [stage, setStage] = useState(0);
+  const target = [0, 2, 5, 10][stage];
   const [lines, setLines] = useState(0);
   const [best, setBest] = useState(loadBest);
   const [status, setStatus] = useState<Status>("playing");
@@ -218,17 +228,6 @@ export default function Tetris(_props: AppComponentProps) {
     if (b.length < 4) b = b.concat(shuffle(ALL_PIECES));
     const type = b.shift()!;
     return { piece: makePiece(type), bag: b, queue: b.slice(0, 3) };
-  }, []);
-
-  // Spawn the very first piece on mount.
-  useEffect(() => {
-    if (piece === null && status === "playing") {
-      const { piece: p, bag: b, queue } = drawNext(bag);
-      setPiece(p);
-      setBag(b);
-      setNextQueue(queue);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /** Try to spawn a new piece. If it collides immediately, it's a top-out. */
@@ -265,12 +264,12 @@ export default function Tetris(_props: AppComponentProps) {
 
   /** Lock the current piece into the board, scan for line clears, score,
    *  bump level, and spawn the next piece. */
-  const lockAndScore = useCallback(() => {
-    const p = pieceRef.current;
+  const lockAndScore = useCallback((p = pieceRef.current) => {
     if (!p) return;
     const locked = lock(boardRef.current, p);
     const { board: cleaned, cleared } = clearLines(locked);
     setBoard(cleaned);
+    if (target && lines + cleared >= target) setStatus("won");
     if (cleared > 0) {
       setScore((s) => s + LINE_SCORES[cleared] * (levelRef.current + 1));
       setLines((prev) => {
@@ -282,7 +281,7 @@ export default function Tetris(_props: AppComponentProps) {
     }
     setPiece(null);
     // Spawning is delegated to the effect below, which fires whenever piece becomes null.
-  }, []);
+  }, [target, lines]);
 
   /** Move down one cell; if blocked, lock + spawn. Called by gravity tick and soft-drop. */
   const stepDown = useCallback(() => {
@@ -319,29 +318,24 @@ export default function Tetris(_props: AppComponentProps) {
   }, []);
 
   const hardDrop = useCallback(() => {
-    let p = pieceRef.current;
+    const p = pieceRef.current;
     if (!p) return;
-    let dropped = 0;
-    while (fits(boardRef.current, { ...p, y: p.y + 1 })) {
-      p = { ...p, y: p.y + 1 };
-      dropped++;
-    }
-    setPiece(p);
-    if (dropped > 0) setScore((s) => s + dropped * 2);
-    // Lock on the same tick — hard drop is committed instantly in standard rules.
-    setTimeout(() => lockAndScore(), 0);
+    const landed = landing(boardRef.current, p);
+    setScore(s => s + (landed.y - p.y) * 2);
+    lockAndScore(landed);
   }, [lockAndScore]);
 
-  const newGame = useCallback(() => {
+  const newGame = useCallback((next = stage) => {
+    setStage(next);
     setBoard(emptyBoard());
     setBag(shuffle(ALL_PIECES));
     setNextQueue([]);
     setScore(0);
-    setLevel(0);
+    setLevel(next ? (next - 1) * 2 : 0);
     setLines(0);
     setStatus("playing");
     setPiece(null);
-  }, []);
+  }, [stage]);
 
   useEffect(() => {
     if (!active) setStatus(s => s === "playing" ? "paused" : s);
@@ -353,7 +347,7 @@ export default function Tetris(_props: AppComponentProps) {
       if (!active || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target instanceof HTMLElement && (e.target.isContentEditable ||
           e.target.matches("input, textarea, select") || (e.key === " " && e.target.closest("button")))) return;
-      if (document.querySelector(".login-layer, .search-panel")) return;
+      if (document.querySelector("[data-overlay],.menu-list")) return;
       if (e.key === " " || e.key === "p" || e.key === "P") {
         if (statusRef.current === "playing") { e.preventDefault(); setStatus("paused"); return; }
         if (statusRef.current === "paused")  { e.preventDefault(); setStatus("playing"); return; }
@@ -375,6 +369,10 @@ export default function Tetris(_props: AppComponentProps) {
   const renderedBoard = useMemo<Board>(() => {
     const out = board.map((row) => row.slice());
     if (piece) {
+      const ghost = landing(board, piece);
+      ghost.shape.forEach((row, r) => row.forEach((v, c) => {
+        if (v && ghost.y+r >= 0) out[ghost.y+r][ghost.x+c] = "ghost";
+      }));
       for (let r = 0; r < piece.shape.length; r++) {
         for (let c = 0; c < piece.shape[r].length; c++) {
           if (!piece.shape[r][c]) continue;
@@ -390,7 +388,11 @@ export default function Tetris(_props: AppComponentProps) {
   }, [board, piece]);
 
   return (
-    <div className="h-full flex select-none overflow-hidden" style={{ background: "linear-gradient(155deg,#302352,#10162c)", padding: 18, color: "#e6edf3", gap: 18 }}>
+    <div className="block-arena h-full flex flex-col select-none overflow-hidden" style={{ background: "linear-gradient(155deg,#302352,#10162c)", padding: 18, color: "#e6edf3", gap: 18 }}>
+      <GamePanel appId="tetris" level={stage} onLevel={newGame}
+        goal={stage ? (zh ? "消行 " : "Lines ") + lines + " / " + target : (zh ? "无尽模式" : "Endless")}
+        result={status === "won" ? "won" : status === "over" ? "lost" : null} />
+      <div className="block-layout">
       {/* Board (left) */}
       <div
         style={{
@@ -403,8 +405,9 @@ export default function Tetris(_props: AppComponentProps) {
           gridTemplateRows: `repeat(${ROWS}, 1fr)`,
           gap: 1,
           aspectRatio: `${COLS} / ${ROWS}`,
-          height: "100%",
-          maxHeight: "100%",
+          width: "min(50cqh, 100cqw - 146px)",
+          alignSelf: "center",
+          flexShrink: 0,
           position: "relative",
         }}
       >
@@ -412,20 +415,20 @@ export default function Tetris(_props: AppComponentProps) {
           <div
             key={i}
             style={{
-              background: cell ?? "#15152a",
-              borderRadius: 2,
-              boxShadow: cell ? "inset 0 0 0 1px rgba(255,255,255,0.15)" : undefined,
+              background: cell === "ghost" ? "#b5b3ff1a" : cell ? `linear-gradient(145deg,#ffffff61,transparent 48%,#08032055),${cell}` : "#15152a",
+              borderRadius: 4,
+              boxShadow: cell === "ghost" ? "inset 0 0 0 1px #c9ceff80" : cell ? "inset 2px 3px #ffffff52, inset -2px -3px #10043a45" : undefined,
             }}
           />
         ))}
         {status === "paused" && (
           <Overlay title={t("tetris.paused")} subtitle={t("tetris.pauseHint")} />
         )}
-        {status === "over" && (
+        {!stage && status === "over" && (
           <Overlay
             title={t("tetris.gameOver")}
             cta={t("tetris.tryAgain")}
-            onCta={newGame}
+            onCta={() => newGame()}
           />
         )}
       </div>
@@ -459,12 +462,12 @@ export default function Tetris(_props: AppComponentProps) {
           <button disabled={status !== "playing"} aria-label={t("game.rotate")} onClick={() => rotate("cw")}>↻</button>
           <button disabled={status !== "playing"} aria-label={t("game.moveRight")} onClick={() => tryMove(1, 0)}>→</button>
           <button disabled={status !== "playing"} onClick={hardDrop}>{t("game.drop")}</button>
-          <button disabled={status === "over"} onClick={() => setStatus(status === "playing" ? "paused" : "playing")}>
+          <button disabled={status === "over" || status === "won"} onClick={() => setStatus(status === "playing" ? "paused" : "playing")}>
             {t(status === "playing" ? "game.pause" : "game.resume")}
           </button>
         </div>
         <button
-          onClick={newGame}
+          onClick={() => newGame()}
           style={{
             marginTop: 6,
             background: "#a855f7",
@@ -483,6 +486,7 @@ export default function Tetris(_props: AppComponentProps) {
         <div style={{ fontSize: 11, color: "rgba(230,237,243,0.55)", lineHeight: 1.55, marginTop: 4 }}>
           {t("tetris.hint")}
         </div>
+      </div>
       </div>
     </div>
   );

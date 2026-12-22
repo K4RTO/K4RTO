@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppComponentProps } from "@/apps/registry";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import { useFileSystemOptional } from "@/contexts/FileSystemContext";
-import { useT } from "@/contexts/SystemContext";
+import { useAppMenuListener } from "@/lib/menubar/appMenu";
+import { useSystem, useT } from "@/contexts/SystemContext";
 
 function wordCount(text: string): number {
   return text.trim() ? text.trim().split(/\s+/).length : 0;
@@ -23,6 +24,11 @@ type Align = "left" | "center" | "right";
 
 export default function Word({ windowId }: AppComponentProps) {
   const { state, dispatch } = useWindowManager();
+  const zh = useSystem().lang === "zh";
+  const [savedPath, setSavedPath] = useState("");
+  const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
+  const loaded = useRef(false);
   const fs = useFileSystemOptional();
   const t = useT();
   const meta = state.windows.get(windowId)?.meta ?? {};
@@ -40,6 +46,8 @@ export default function Word({ windowId }: AppComponentProps) {
   const editorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (loaded.current || !fs) return;
+    loaded.current = true;
     dispatch({ type: "SET_TITLE", id: windowId, title: fileName });
     if (!fs || !filePath) return;
     const raw = fs.readFile(filePath);
@@ -58,14 +66,53 @@ export default function Word({ windowId }: AppComponentProps) {
   }, []);
 
   const handleSave = useCallback(() => {
-    if (!fs || !filePath) return;
-    fs.writeFile(filePath, content);
+    if (!fs) return;
+    let path = filePath || savedPath;
+    if (!path) {
+      const name = window.prompt(zh ? "文档名" : "Document name", fileName)?.trim();
+      if (!name) return;
+      if (name.includes("/")) return alert(zh ? "文件名无效" : "Invalid filename");
+      path = "/Users/guest/Documents/" + (/\.docx$/i.test(name) ? name : name + ".docx");
+      if (fs.exists(path)) return alert(zh ? "文件已存在" : "File already exists");
+      setSavedPath(path);
+      dispatch({ type: "SET_TITLE", id: windowId, title: path.split("/").pop()! });
+    }
+    fs.writeFile(path, content);
     setModified(false);
-  }, [fs, filePath, content]);
+  }, [fs, filePath, content, savedPath, zh, dispatch, windowId, fileName]);
+
+  useAppMenuListener("word", ({ type }) => {
+    if (type === "save") handleSave();
+    if (type === "find") { search.current?.focus(); search.current?.select(); }
+  }, windowId);
+
+  function findNext() {
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    if (!editor || !selection || !query) return;
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    let first: Range | undefined;
+    scan: for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent?.toLowerCase() ?? "";
+      for (let i = text.indexOf(query.toLowerCase()); i >= 0; i = text.indexOf(query.toLowerCase(), i + query.length)) {
+        const range = document.createRange();
+        range.setStart(node, i); range.setEnd(node, i + query.length);
+        first ??= range;
+        if (!selection.rangeCount || !editor.contains(selection.anchorNode) || selection.getRangeAt(0).comparePoint(node, i) > 0 || (selection.focusNode === node && selection.focusOffset === i)) {
+          first = range;
+          break scan;
+        }
+      }
+    }
+    if (!first) return alert(zh ? "未找到匹配项" : "No matches");
+    editor.focus();
+    selection.removeAllRanges(); selection.addRange(first);
+    first.startContainer.parentElement?.scrollIntoView({ block: "nearest" });
+  }
 
   const execCmd = useCallback((cmd: string, value?: string) => {
-    document.execCommand(cmd, false, value);
     editorRef.current?.focus();
+    document.execCommand(cmd, false, value);
   }, []);
 
   const toggleBold      = useCallback(() => { execCmd("bold");      setBold(v => !v);      }, [execCmd]);
@@ -118,10 +165,14 @@ export default function Word({ windowId }: AppComponentProps) {
         style={{ height: 42, padding: "0 20px", background: "linear-gradient(110deg,#194483,#2970bd)", borderBottom: "1px solid rgba(0,0,0,0.2)" }}
       >
         <span className="text-[12px] font-medium" style={{ color: "rgba(255,255,255,0.9)" }}>
-          {fileName}{modified ? " ●" : ""}
+          {savedPath.split("/").pop() || fileName}{modified ? " ●" : ""}
         </span>
         <div className="flex-1" />
-        <button
+        <input ref={search} type="search" value={query} onChange={e => setQuery(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter") findNext(); }}
+          className="rounded bg-white/15 px-2 py-1 text-white text-xs w-32" placeholder={t("menu.edit.find")} />
+        <button disabled={!query} className="mx-2 text-white disabled:opacity-40" onClick={findNext} title={t("menu.edit.find")}>↓</button>
+        <button disabled={!fs}
           onClick={handleSave}
           className="flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px]"
           style={{ backgroundColor: "rgba(255,255,255,0.15)", color: "rgba(255,255,255,0.9)" }}
@@ -211,7 +262,7 @@ export default function Word({ windowId }: AppComponentProps) {
         className="flex items-center justify-between flex-shrink-0 select-none"
         style={{ height: 26, padding: "0 20px", backgroundColor: "#2b579a", color: "rgba(255,255,255,0.85)", fontSize: 11 }}
       >
-        <span>{words} {t("word.status.words")}&nbsp;&nbsp;{chars} {t("word.status.characters")}</span>
+        <span>{zh ? "仅保存文本" : "Text-only save"} · {words} {t("word.status.words")}&nbsp;&nbsp;{chars} {t("word.status.characters")}</span>
         <span style={{ color: "rgba(255,255,255,0.6)" }}>
           {modified ? t("word.status.unsavedChanges") : t("word.status.saved")}
         </span>

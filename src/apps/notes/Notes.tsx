@@ -247,10 +247,12 @@ const VFS_BASE = "/Users/guest/Documents/Notes";
 
 // ── Component ──────────────────────────────────────────────────────────────
 
-export default function Notes(_props: AppComponentProps) {
+export default function Notes({ windowId }: AppComponentProps) {
   const fs = useFileSystemOptional();
   const t = useT();
   const { lang } = useSystem();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [localOnly, setLocalOnly] = useState(false);
   const [notes, setNotes] = useState<Note[]>(SAMPLES);
   // No default selection — preset notes were removed; the user is expected
   // to either start typing a new note or pick one from the (initially empty) list.
@@ -335,6 +337,7 @@ export default function Notes(_props: AppComponentProps) {
       }
       return;
     }
+    if (!window.confirm(lang === "zh" ? "永久删除这条备忘录？" : "Permanently delete this note?")) return;
     if (fs) fs.remove(`${VFS_BASE}/${id}.json`);
     setNotes(prev => {
       const next = prev.filter(n => n.id !== id);
@@ -347,9 +350,9 @@ export default function Notes(_props: AppComponentProps) {
     switch (detail.type) {
       case "new-note":    createNote(); break;
       case "delete-note": deleteCurrentNote(); break;
-      case "find":        /* TODO: open search */ break;
+      case "find":        searchRef.current?.focus(); searchRef.current?.select(); break;
     }
-  });
+  }, windowId);
 
   // Search query + tag filter — both AND-combined; clearing both restores
   // the full list. Search is case-insensitive substring across title, content,
@@ -368,6 +371,7 @@ export default function Notes(_props: AppComponentProps) {
   const visibleNotes = useMemo(() => {
     const q = noteQuery.trim().toLowerCase();
     const filtered = notes.filter(n => {
+      if (localOnly && n.pinned) return false;
       if (tagFilter && !(n.tags ?? []).includes(tagFilter)) return false;
       if (!q) return true;
       const title = readLang(n.title, lang).toLowerCase();
@@ -381,7 +385,7 @@ export default function Notes(_props: AppComponentProps) {
       return false;
     });
     return filtered.sort((a, b) => b.modifiedAt - a.modifiedAt);
-  }, [notes, noteQuery, tagFilter, lang]);
+  }, [notes, noteQuery, tagFilter, lang, localOnly]);
 
   // Keep the legacy `sorted` name pointing at the new filtered+sorted list so
   // existing render code doesn't need a rename pass.
@@ -420,24 +424,24 @@ export default function Notes(_props: AppComponentProps) {
   const normal = { color: "rgba(255,255,255,0.85)" } as React.CSSProperties;
 
   return (
-    <div className="notes-workspace flex h-full overflow-hidden" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif", animation: "fadeIn 0.2s ease" }}>
+    <div data-can-delete={!!sel && !sel.pinned} className="notes-workspace flex h-full overflow-hidden" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif", animation: "fadeIn 0.2s ease" }}>
       {/* Sidebar */}
       <div className="flex-shrink-0 flex flex-col overflow-y-auto" style={{ width: 155, backgroundColor: "rgba(32,27,22,.62)" }}>
         <div className="pt-3 pb-2">
           <div className="px-4 pt-2 pb-1" style={{ ...dim, fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>{t("notes.iCloud")}</div>
           {[{ key: "notes-item", label: t("notes.notes"), id: "notes" }, { key: "deleted-item", label: t("notes.recentlyDeleted"), id: "deleted" }].map(item => (
             <button key={item.key} disabled={item.id === "deleted"}
-              onClick={() => { setNoteQuery(""); setTagFilter(null); setSelId(notes[0]?.id ?? null); }}
+              onClick={() => { setLocalOnly(false); setNoteQuery(""); setTagFilter(null); setSelId(notes[0]?.id ?? null); }}
               className="w-full flex items-center gap-2 py-2 text-left rounded-lg disabled:opacity-50"
-              style={{ ...normal, fontSize: 13, paddingLeft: 16, paddingRight: 8, backgroundColor: item.id === "notes" ? "rgba(255,198,47,0.22)" : "transparent", width: "calc(100% - 24px)", margin: "1px 12px" }}>
+              style={{ ...normal, fontSize: 13, paddingLeft: 16, paddingRight: 8, backgroundColor: item.id === "notes" && !localOnly ? "rgba(255,198,47,0.22)" : "transparent", width: "calc(100% - 24px)", margin: "1px 12px" }}>
               <ToolIcon name="folder" />{item.label}
             </button>
           ))}
           <div className="h-px my-2 mx-4" style={{ backgroundColor: "rgba(255,255,255,0.07)" }} />
           <div className="px-4 pt-1 pb-1" style={{ ...dim, fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>{t("notes.onMyMac")}</div>
-          <button disabled className="w-full flex items-center gap-2 py-1.5 text-left rounded"
-            style={{ ...dim, fontSize: 13, paddingLeft: 16, paddingRight: 8, backgroundColor: "transparent", width: "calc(100% - 24px)", margin: "1px 12px" }}>
-            {t("notes.allMyMac")}
+          <button onClick={() => { setLocalOnly(true); setNoteQuery(""); setTagFilter(null); setSelId(notes.find(n => !n.pinned)?.id ?? null); }} className="w-full flex items-center gap-2 py-1.5 text-left rounded"
+            style={{ ...normal, fontSize: 13, paddingLeft: 16, paddingRight: 8, backgroundColor: localOnly ? "rgba(255,198,47,.22)" : "transparent", width: "calc(100% - 24px)", margin: "1px 12px" }}>
+            {t("notes.allMyMac")} <span className="ml-auto opacity-60">{notes.filter(n => !n.pinned).length}</span>
           </button>
         </div>
       </div>
@@ -446,7 +450,8 @@ export default function Notes(_props: AppComponentProps) {
       <div className="flex-shrink-0 flex flex-col overflow-hidden" style={{ width: 194, backgroundColor: "rgba(34,33,34,.85)", borderLeft: "1px solid rgba(255,255,255,0.07)" }}>
         <div className="flex flex-col px-5 py-2 flex-shrink-0 gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
           <div className="flex items-center justify-between">
-            <span style={{ ...normal, fontSize: 14, fontWeight: 600 }}>{t("notes.title")}</span>
+            <span style={{ ...normal, fontSize: 14, fontWeight: 600 }}>{t("notes.title")} · {sorted.length}</span>
+            <button disabled={!sel || sel.pinned} onClick={deleteCurrentNote} title={t("menu.notes.deleteNote")} className="ml-auto text-xs text-red-300 disabled:opacity-30">{lang === "zh" ? "删除" : "Delete"}</button>
             <button onClick={createNote} className="flex items-center justify-center w-7 h-7 rounded" style={{color: "#ffce57"}} title={t("notes.newNote")}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
@@ -457,8 +462,10 @@ export default function Notes(_props: AppComponentProps) {
           {/* Search input — case-insensitive substring across title + content
               + tags. AND-combined with the tag-chip filter below. */}
           <input
-            type="text"
+            ref={searchRef}
+            type="search"
             value={noteQuery}
+            onKeyDown={e => { if (e.key === "Enter" && sorted.length) setSelId(sorted[0].id); }}
             onChange={e => setNoteQuery(e.target.value)}
             placeholder={t("notes.searchPlaceholder")}
             className="w-full"

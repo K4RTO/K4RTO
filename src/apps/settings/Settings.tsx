@@ -1,5 +1,6 @@
 "use client";
 
+import { useAppMenuListener } from "@/lib/menubar/appMenu";
 import { useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { AppComponentProps } from "@/apps/registry";
@@ -89,39 +90,6 @@ function IconTile({ color, children, large = false }: { color: string; children:
   );
 }
 
-function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button
-      type="button"
-      onClick={() => onChange(!on)}
-      aria-pressed={on}
-      className="relative flex-shrink-0"
-      style={{
-        width: 52,
-        height: 30,
-        borderRadius: 999,
-        backgroundColor: on ? "#30d158" : "rgba(255,255,255,0.16)",
-        boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08)",
-        transition: "background-color 0.18s ease",
-      }}
-    >
-      <span
-        style={{
-          width: 26,
-          height: 26,
-          borderRadius: "50%",
-          backgroundColor: "#fff",
-          position: "absolute",
-          top: 2,
-          left: on ? 24 : 2,
-          transition: "left 0.18s ease",
-          boxShadow: "0 1px 4px rgba(0,0,0,0.38)",
-        }}
-      />
-    </button>
-  );
-}
-
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
     <div className="px-1 pb-2" style={{ ...dim, fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0 }}>
@@ -143,13 +111,11 @@ function Row({
   label,
   desc,
   children,
-  chevron = false,
 }: {
   icon?: ReactNode;
   label: string;
   desc?: string;
   children?: ReactNode;
-  chevron?: boolean;
 }) {
   return (
     <div className="flex items-center min-h-[58px] px-4 gap-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
@@ -159,7 +125,6 @@ function Row({
         {desc && <div className="mt-1 truncate" style={{ ...dim, fontSize: 13 }}>{desc}</div>}
       </div>
       {children}
-      {chevron && <span style={{ color: "rgba(255,255,255,0.32)", fontSize: 28, lineHeight: 1 }}>{">"}</span>}
     </div>
   );
 }
@@ -174,24 +139,28 @@ function ContentFrame({ children }: { children: ReactNode }) {
   );
 }
 
-function Toolbar() {
+function Toolbar({ back, forward, toggle }: { back?: () => void; forward?: () => void; toggle: () => void }) {
+  const t = useT();
   return (
     <div className="h-[56px] flex items-center px-5 flex-shrink-0" style={{ backgroundColor: "#242426" }}>
       <div className="flex items-center rounded-full overflow-hidden" style={{ border: "1px solid rgba(255,255,255,0.10)", backgroundColor: "rgba(255,255,255,0.035)" }}>
+        <button className="px-3 text-white" onClick={toggle} aria-label={t("menu.view.showSidebar")}>◧</button>
         {["<", ">"].map((arrow, i) => (
           <button
             key={arrow}
             type="button"
-            className="flex items-center justify-center"
+            disabled={!(i ? forward : back)}
+            onClick={i ? forward : back}
+            className="flex items-center justify-center disabled:opacity-30"
             style={{
               width: 42,
               height: 38,
-              color: "rgba(255,255,255,0.36)",
+              color: "white",
               fontSize: 24,
               lineHeight: 1,
               borderLeft: i === 1 ? "1px solid rgba(255,255,255,0.09)" : "none",
             }}
-            aria-label={arrow === "<" ? "Back" : "Forward"}
+            aria-label={t(i ? "menu.go.forward" : "menu.go.back")}
           >
             {arrow}
           </button>
@@ -203,6 +172,7 @@ function Toolbar() {
 
 function GeneralPane() {
   const t = useT();
+  const { lang, setLang } = useSystem();
   const rows = [
     [
       { label: t("settings.about"), icon: <IconTile color="linear-gradient(#b8bac2,#8d9098)">{glyphs.desktop}</IconTile> },
@@ -218,7 +188,6 @@ function GeneralPane() {
     [
       { label: t("settings.passwords"), icon: <IconTile color="linear-gradient(#b8bac2,#8d9098)">{glyphs.menubar}</IconTile> },
       { label: t("settings.dateTime"), icon: <IconTile color="#0a84ff">{glyphs.screenTime}</IconTile> },
-      { label: t("settings.language"), icon: <IconTile color="#0a84ff">{glyphs.network}</IconTile> },
       { label: t("settings.loginItems"), icon: <IconTile color="linear-gradient(#b8bac2,#8d9098)"><Glyph><path d="M6 8h12M6 12h12M6 16h12" /></Glyph></IconTile> },
       { label: t("settings.sharing"), icon: <IconTile color="linear-gradient(#d0d2d8,#a5a8b1)">{glyphs.accessibility}</IconTile> },
       { label: t("settings.startupDisk"), icon: <IconTile color="linear-gradient(#c4c5ca,#93959d)">{glyphs.battery}</IconTile> },
@@ -244,10 +213,17 @@ function GeneralPane() {
       </SettingsCard>
 
       <div className="space-y-4">
+        <SettingsCard>
+          <Row label={t("settings.language")} icon={<IconTile color="#0a84ff">{glyphs.network}</IconTile>}>
+            <select className="text-white bg-zinc-700 rounded-lg p-2" value={lang} aria-label={t("settings.language")} onChange={e => setLang(e.target.value === "zh" ? "zh" : "en")}>
+              <option value="en">English</option><option value="zh">简体中文</option>
+            </select>
+          </Row>
+        </SettingsCard>
         {rows.map((group, index) => (
           <SettingsCard key={index}>
             {group.map(item => (
-              <Row key={item.label} icon={item.icon} label={item.label} chevron />
+              <div key={item.label} aria-disabled="true" className="opacity-45"><Row icon={item.icon} label={item.label} /></div>
             ))}
           </SettingsCard>
         ))}
@@ -259,8 +235,6 @@ function GeneralPane() {
 function AppearancePane() {
   const t = useT();
   const sys = useSystem();
-  const [wallpaperTint, setWallpaperTint] = useState(true);
-  const [scrollBars, setScrollBars] = useState<"auto" | "scrolling" | "always">("auto");
 
   const modeKeys: Array<{ id: "light" | "dark" | "auto"; labelKey: string }> = [
     { id: "light", labelKey: "appearance.light" },
@@ -363,12 +337,11 @@ function AppearancePane() {
       </SettingsCard>
 
       <SectionLabel>{t("appearance.section.options")}</SectionLabel>
-      <SettingsCard>
-        <Row label={t("appearance.wallpaperTint")}><Toggle on={wallpaperTint} onChange={setWallpaperTint} /></Row>
+      <SettingsCard className="opacity-45">
+        <Row label={t("appearance.wallpaperTint")}><input disabled type="checkbox" aria-label={t("appearance.wallpaperTint")} /></Row>
         <Row label={t("appearance.showScrollBars")}>
           <select
-            value={scrollBars}
-            onChange={e => setScrollBars(e.target.value as typeof scrollBars)}
+            disabled aria-label={t("appearance.showScrollBars")}
             className="outline-none rounded-[10px] px-3 h-9"
             style={{ backgroundColor: "rgba(255,255,255,0.10)", color: "rgba(255,255,255,0.84)", border: "1px solid rgba(255,255,255,0.10)", fontSize: 15 }}
           >
@@ -417,29 +390,26 @@ function WallpaperPane() {
   );
 }
 
-function PlaceholderPane({ pane }: { pane: Pane }) {
-  const t = useT();
-  return (
-    <ContentFrame>
-      <SettingsCard className="mt-0">
-        <div className="flex flex-col items-center text-center px-8 py-10">
-          <IconTile color={pane.color} large>{pane.glyph}</IconTile>
-          <h1 className="mt-5" style={{ color: "rgba(255,255,255,0.92)", fontSize: 30, lineHeight: 1.15, fontWeight: 800 }}>
-            {t(pane.labelKey)}
-          </h1>
-          <p className="mt-2" style={{ ...dim, maxWidth: 520, fontSize: 16, lineHeight: 1.45, fontWeight: 600 }}>
-            {t("settings.comingSoon", { name: t(pane.labelKey) })}
-          </p>
-        </div>
-      </SettingsCard>
-    </ContentFrame>
-  );
+function supported(pane: Pane) {
+  return ["general", "appearance", "wallpaper"].includes(pane.id);
 }
 
-export default function Settings(_props: AppComponentProps) {
+export default function Settings({ windowId }: AppComponentProps) {
   const t = useT();
   const [query, setQuery] = useState("");
-  const [sel, setSel] = useState<PaneId>("general");
+  const [history, setHistory] = useState<PaneId[]>(["general"]);
+  const [index, setIndex] = useState(0);
+  const [sidebar, setSidebar] = useState(true);
+  const sel = history[index];
+  function navigate(id: PaneId) {
+    if (sel === id) return;
+    setHistory([...history.slice(0, index + 1), id]);
+    setIndex(index + 1);
+  }
+  const toggle = () => setSidebar(v => !v);
+  useAppMenuListener("settings", ({ type }) => {
+    if (type === "toggle-sidebar") toggle();
+  }, windowId);
 
   const panes: Pane[] = [
     { id: "wifi", labelKey: "settings.wifi", color: "#0a84ff", glyph: glyphs.wifi },
@@ -463,12 +433,16 @@ export default function Settings(_props: AppComponentProps) {
     { id: "lockScreen", labelKey: "settings.lockScreen", color: "#111", glyph: glyphs.lockScreen },
   ];
 
-  const matches = panes.filter(p => t(p.labelKey).toLowerCase().includes(query.trim().toLowerCase()));
-  const selected = panes.find(p => p.id === sel) ?? panes[0];
+  const terms: Partial<Record<PaneId, string>> = {
+    appearance: "外观 强调色 颜色 主题 深色 浅色 自动 边栏 sidebar accent color theme light dark auto",
+    general: "通用 语言 地区 中文 英文 language region english",
+    wallpaper: "墙纸 壁纸 背景 background " + WALLPAPER_PRESETS.map(p => t(p.labelKey)).join(" "),
+  };
+  const matches = panes.filter(p => [p.id, t(p.labelKey), terms[p.id]].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
     <div className="flex h-full overflow-hidden" style={{ backgroundColor: "rgba(29,32,42,.84)", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
-      <aside className="flex-shrink-0 overflow-y-auto pt-4 pb-5" style={{ width: 252, backgroundColor: "rgba(10,18,34,.45)", borderRight: "1px solid rgba(255,255,255,0.11)" }}>
+      {sidebar && <aside className="flex-shrink-0 overflow-y-auto pt-4 pb-5" style={{ width: 252, backgroundColor: "rgba(10,18,34,.45)", borderRight: "1px solid rgba(255,255,255,0.11)" }}>
         <div className="px-5 pb-4">
           <div className="h-10 flex items-center gap-3 px-4 rounded-full" style={{ backgroundColor: "rgba(255,255,255,0.08)" }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7.5" /><path d="M20 20l-3.8-3.8" /></svg>
@@ -477,7 +451,8 @@ export default function Settings(_props: AppComponentProps) {
               value={query} onChange={e => setQuery(e.target.value)}
               onKeyDown={e => {
                 if (e.key === "Escape") setQuery("");
-                if (e.key === "Enter" && matches.length) setSel(matches[0].id);
+                const first = matches.find(supported);
+                if (e.key === "Enter" && first) navigate(first.id);
               }} />
           </div>
         </div>
@@ -500,8 +475,8 @@ export default function Settings(_props: AppComponentProps) {
               <div key={p.id}>
                 <button
                   type="button"
-                  onClick={() => setSel(p.id)} aria-pressed={active} title={t(p.labelKey)}
-                  className="w-full flex items-center gap-3 rounded-[12px] px-3 text-left"
+                  disabled={!supported(p)} onClick={() => navigate(p.id)} aria-pressed={active} title={t(p.labelKey)}
+                  className="disabled:opacity-40 w-full flex items-center gap-3 rounded-[12px] px-3 text-left"
                   style={{
                     height: 42,
                     color: active ? "white" : "rgba(255,255,255,0.84)",
@@ -518,18 +493,17 @@ export default function Settings(_props: AppComponentProps) {
             );
           })}
         </div>
-      </aside>
+      </aside>}
 
       <main className="flex-1 min-w-0 flex flex-col">
-        <Toolbar />
+        <Toolbar toggle={toggle} back={index ? () => setIndex(index - 1) : undefined}
+          forward={index + 1 < history.length ? () => setIndex(index + 1) : undefined} />
         {sel === "general" ? (
           <GeneralPane />
         ) : sel === "appearance" ? (
           <AppearancePane />
-        ) : sel === "wallpaper" ? (
-          <WallpaperPane />
         ) : (
-          <PlaceholderPane pane={selected} />
+          <WallpaperPane />
         )}
       </main>
     </div>

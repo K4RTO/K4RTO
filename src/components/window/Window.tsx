@@ -338,6 +338,7 @@ export function Window({
   return (
     <div
       className="absolute overflow-hidden window-glass-frame"
+      data-window-id={windowState.id}
       data-front={front === windowState.id}
       data-app={windowState.appId}
       style={{

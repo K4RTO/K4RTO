@@ -275,7 +275,7 @@ function SpecialView({ kind, t }: { kind: "airdrop" | "network"; t: (key: string
 // ── Main Component ─────────────────────────────────────────────────────────
 
 type ViewMode = "icons" | "list";
-interface CtxMenuState { x: number; y: number; file: FileEntry; }
+interface CtxMenuState { x: number; y: number; file?: FileEntry; }
 
 export default function Finder({ windowId }: AppComponentProps) {
   // Honor meta.initialPath so launchers (Dock trash, Spotlight, etc.) can
@@ -407,10 +407,32 @@ export default function Finder({ windowId }: AppComponentProps) {
     if (plan) launch(plan.appId, plan.meta);
   }, [navigateTo, launch, fs]);
 
+  const [sidebar, setSidebar] = useState(true);
+  const [statusBar, setStatusBar] = useState(true);
+  const canCreate = !!fs && /^\/Users\/guest(?:\/|$)/.test(currentPath) && !currentPath.includes("/.Trash") && !specialView;
+  const createFolder = useCallback(() => {
+    if (!canCreate || !fs) return;
+    const base = currentPath + "/" + t("menu.file.newFolder");
+    let path = base;
+    for (let n = 2; fs.exists(path); n++) path = base + " " + n;
+    fs.mkdir(path);
+    setSearchQuery("");
+  }, [canCreate, fs, currentPath, t]);
+
   // Listen for menu bar actions dispatched via finderMenuAction custom event
   useEffect(() => {
     const handler = (e: Event) => {
       const { type, view, path } = (e as CustomEvent<{ type: string; view?: string; path?: string }>).detail;
+      if (document.querySelector<HTMLElement>(".window-glass-frame[data-front=true]")?.dataset.windowId !== windowId) return;
+      const file = files.find(f => f.name === selectedFile);
+      if (type === "trash" && file && !file.appId && !currentPath.includes("/.Trash") && !fs?.getEntry(file.fullPath)?.metadata?.readonly) fs?.moveToTrash(file.fullPath);
+      if (type === "open" && file) openFile(file);
+      if (type === "getInfo" && file) setGetInfoFile(file);
+      if (type === "newFolder") createFolder();
+      if (type === "find") setSearchOpen(true);
+      if (type === "sidebar") setSidebar(v => !v);
+      if (type === "status") setStatusBar(v => !v);
+      if (type === "up" && currentPath !== "/") navigateTo(currentPath.slice(0, currentPath.lastIndexOf("/")) || "/");
       if (type === "goBack")              goBack();
       if (type === "goForward")           goForward();
       if (type === "navigate" && path)    navigateTo(path);
@@ -418,11 +440,13 @@ export default function Finder({ windowId }: AppComponentProps) {
     };
     window.addEventListener("finderMenuAction", handler);
     return () => window.removeEventListener("finderMenuAction", handler);
-  }, [goBack, goForward, navigateTo, setViewMode]);
+  }, [goBack, goForward, navigateTo, windowId, files, selectedFile, openFile, createFolder, currentPath, fs]);
 
   // Context menu for file rows
   const openCtxMenu = useCallback((e: React.MouseEvent, file: FileEntry) => {
     e.preventDefault();
+    e.stopPropagation();
+    setSelectedFile(file.name);
     setCtxMenu({ x: e.clientX, y: e.clientY, file });
   }, []);
 
@@ -439,13 +463,14 @@ export default function Finder({ windowId }: AppComponentProps) {
     function onKey(e: KeyboardEvent) {
       // Focused window = last entry in windowOrder (top of z-stack).
       const order = wm.state.windowOrder;
-      const focusedId = order.length > 0 ? order[order.length - 1] : null;
-      if (focusedId !== windowId) return;
+      const focusedId = order.findLast(id => wm.state.windows.get(id)?.status !== "minimized");
+      if (focusedId !== windowId || e.defaultPrevented || document.querySelector("[data-overlay],.menu-list")) return;
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches("input,textarea"))) return;
       if (!(e.metaKey || e.ctrlKey)) return;
       if (e.key !== "Backspace" && e.key !== "Delete") return;
       if (!fs || !selectedFile) return;
       const file = files.find(f => f.name === selectedFile);
-      if (!file) return;
+      if (!file || file.appId || fs.getEntry(file.fullPath)?.metadata?.readonly) return;
       e.preventDefault();
       if (inTrash) {
         if (!confirm(t("finder.ctx.confirmDeleteImmediately", { name: file.name }))) return;
@@ -458,13 +483,13 @@ export default function Finder({ windowId }: AppComponentProps) {
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [fs, selectedFile, files, inTrash, t, loadDir, currentPath, wm.state.windowOrder, windowId]);
+  }, [fs, selectedFile, files, inTrash, t, loadDir, currentPath, wm.state, windowId]);
 
   const buildCtxItems = useCallback((file: FileEntry): MenuItem[] => {
     const items: MenuItem[] = [
       { label: t("finder.ctx.open"), action: () => openFile(file) },
     ];
-    if (file.type === "file") {
+    if (file.type === "file" && !file.appId) {
       items.push({ label: t("finder.ctx.openWithTextEdit"), action: () => launch("textedit", { filePath: file.fullPath, fileName: file.name }) });
     }
     items.push(
@@ -507,6 +532,7 @@ export default function Finder({ windowId }: AppComponentProps) {
         { label: t("finder.ctx.duplicate"), disabled: true },
         {
           label: t("finder.ctx.moveToTrash"),
+          disabled: !!file.appId || !!fs?.getEntry(file.fullPath)?.metadata?.readonly,
           action: () => {
             if (!fs) return;
             fs.moveToTrash(file.fullPath);
@@ -597,7 +623,8 @@ export default function Finder({ windowId }: AppComponentProps) {
   ];
 
   return (
-    <div className="finder-glass-app flex flex-col h-full" style={{ color: "rgba(255,255,255,0.86)", animation: "fadeIn 0.2s ease" }}>
+    <div data-back={canGoBack} data-forward={canGoForward} data-selected-file={!!selectedFile}
+      data-can-trash={!inTrash && files.some(f => f.name === selectedFile && !f.appId && !fs?.getEntry(f.fullPath)?.metadata?.readonly)} data-create={canCreate} data-sidebar={sidebar} data-status={statusBar} data-path={currentPath} className="finder-glass-app flex flex-col h-full" style={{ color: "rgba(255,255,255,0.86)", animation: "fadeIn 0.2s ease" }}>
       {/* ── Toolbar ── */}
       <div className="finder-toolbar-glass flex items-center gap-2 px-5 h-[52px] flex-shrink-0 select-none">
         {/* Back / Forward */}
@@ -767,7 +794,7 @@ export default function Finder({ windowId }: AppComponentProps) {
       <div className="flex flex-1 overflow-hidden">
         {/* ── Sidebar ── */}
         <div className="finder-sidebar-glass flex-shrink-0 overflow-y-auto py-2 select-none"
-          style={{ width: 184 }}>
+          style={{ width: 184, display: sidebar ? undefined : "none" }}>
           {sidebarData.map((section, si) => (
             <div key={si} className="mb-1">
               {section.header && (
@@ -779,7 +806,7 @@ export default function Finder({ windowId }: AppComponentProps) {
               {section.items.map(item => {
                 const isActive = selected === item.id;
                 return (
-                  <button key={item.id} onClick={() => handleSidebarSelect(item.id)}
+                  <button key={item.id} disabled={["recents","shared","icloud","airdrop","network"].includes(item.id)} onClick={() => handleSidebarSelect(item.id)}
                     className="w-full flex items-center gap-2 text-[13px] text-left"
                     style={{
                       padding: "7px 10px",
@@ -801,7 +828,10 @@ export default function Finder({ windowId }: AppComponentProps) {
         </div>
 
         {/* ── File Content ── */}
-        <div className="finder-files min-w-0 flex-1 flex flex-col overflow-hidden">
+        <div onContextMenu={e => {
+          e.preventDefault();
+          setCtxMenu({ x: e.clientX, y: e.clientY });
+        }} className="finder-files min-w-0 flex-1 flex flex-col overflow-hidden">
           {specialView ? (
             <SpecialView kind={specialView} t={t} />
           ) : viewMode === "list" ? (
@@ -900,7 +930,7 @@ export default function Finder({ windowId }: AppComponentProps) {
           )}
 
           {/* ── Path Bar ── */}
-          <div className="finder-bottom-glass flex items-center gap-1 h-7 flex-shrink-0 text-[11px] select-none overflow-hidden"
+          <div hidden={!statusBar} className="finder-bottom-glass flex items-center gap-1 h-7 flex-shrink-0 text-[11px] select-none overflow-hidden"
             style={{ padding: "0 20px", borderTop: "1px solid rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.4)" }}>
             {pathSegments.map((seg, i, arr) => (
               <span key={`${seg}-${i}`} className="flex items-center gap-1 flex-shrink-0">
@@ -939,7 +969,13 @@ export default function Finder({ windowId }: AppComponentProps) {
         <ContextMenu
           x={ctxMenu.x}
           y={ctxMenu.y}
-          items={buildCtxItems(ctxMenu.file)}
+          items={ctxMenu.file ? buildCtxItems(ctxMenu.file) : [
+            { label: t("menu.file.newFolder"), disabled: !canCreate, action: createFolder },
+            { label: t("menu.edit.find"), action: () => setSearchOpen(true) },
+            { separator: true },
+            { label: t("menu.view.asIcons"), action: () => setViewMode("icons") },
+            { label: t("menu.view.asList"), action: () => setViewMode("list") },
+          ]}
           onClose={() => setCtxMenu(null)}
         />
       )}

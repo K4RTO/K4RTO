@@ -4,7 +4,8 @@ import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { Readability } from "@mozilla/readability";
 import DOMPurify from "dompurify";
 import type { AppComponentProps } from "@/apps/registry";
-import { useT } from "@/contexts/SystemContext";
+import { useWindowManager } from "@/contexts/WindowManagerContext";
+import { useSystem, useT } from "@/contexts/SystemContext";
 import { useAppMenuListener } from "@/lib/menubar/appMenu";
 import { ReaderView, type ReaderArticle } from "@/apps/browser/ReaderView";
 
@@ -674,7 +675,11 @@ function newEmptyTab(): Tab {
 
 type Mode = "start" | "loading" | "embedded" | "blocked" | "timeout";
 
-export default function Browser(_props: AppComponentProps) {
+export default function Browser({ windowId }: AppComponentProps) {
+  const { state } = useWindowManager();
+  const { lang } = useSystem();
+  const addressRef = useRef<HTMLInputElement>(null);
+  const [sharing, setSharing] = useState(false);
   const t = useT();
   const [tabs, setTabs] = useState<Tab[]>(() => [newEmptyTab()]);
   const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0].id);
@@ -1042,6 +1047,8 @@ export default function Browser(_props: AppComponentProps) {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (document.querySelector("[data-overlay],.menu-list")) return;
+      if (e.defaultPrevented || state.windowOrder.findLast(id => state.windows.get(id)?.status !== "minimized") !== windowId) return;
       // ⌘T new tab
       if (e.metaKey && (e.key === "t" || e.key === "T") && !e.shiftKey) {
         e.preventDefault();
@@ -1063,31 +1070,28 @@ export default function Browser(_props: AppComponentProps) {
       // ⌘L focus address bar
       if (e.metaKey && (e.key === "l" || e.key === "L")) {
         e.preventDefault();
-        (document.querySelector('[aria-label="Address bar"]') as HTMLInputElement | null)?.focus();
+        addressRef.current?.select();
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [addTab, closeTab, refresh, activeTabId]);
+  }, [addTab, closeTab, refresh, activeTabId, state, windowId]);
 
   // ── MenuBar integration ───────────────────────────────────────────────
 
   useAppMenuListener("safari", (detail) => {
     switch (detail.type) {
-      case "new-window":
       case "new-tab":           addTab(); break;
       case "close-tab":         closeTab(activeTabId); break;
       case "reload":            refresh(); break;
+      case "go-back": goBack(); break;
+      case "go-forward": goForward(); break;
       case "go-home":           goHome(); break;
       case "focus-address":
-        (document.querySelector('[aria-label="Address bar"]') as HTMLInputElement | null)?.focus();
-        break;
-      case "find":
-        // Browser has no in-page search; focus address bar as the closest analog
-        (document.querySelector('[aria-label="Address bar"]') as HTMLInputElement | null)?.focus();
+        addressRef.current?.select();
         break;
     }
-  });
+  }, windowId);
 
   // ── Recents derived from global history ────────────────────────────────
 
@@ -1122,7 +1126,7 @@ export default function Browser(_props: AppComponentProps) {
   });
 
   return (
-    <div className="flex flex-col h-full" style={{ backgroundColor: "rgba(21,25,42,.65)", color: "rgba(255,255,255,0.9)" }}>
+    <div data-back={canGoBack} data-forward={canGoForward} data-can-tab={tabs.length < MAX_TABS} data-start={mode === "start"} className="flex flex-col h-full" style={{ backgroundColor: "rgba(21,25,42,.65)", color: "rgba(255,255,255,0.9)" }}>
       {/* ── Tab bar ───────────────────────────────────────────────────── */}
       <div
         className="glass-surface glass-thin flex items-center gap-1 pl-2 pr-1 flex-shrink-0 overflow-x-auto"
@@ -1213,7 +1217,7 @@ export default function Browser(_props: AppComponentProps) {
             { icon: <BackIcon />,    fn: goBack,    enabled: canGoBack,    label: t("browser.back") },
             { icon: <ForwardIcon />, fn: goForward, enabled: canGoForward, label: t("browser.forward") },
             { icon: <ReloadIcon />,  fn: refresh,   enabled: mode !== "start", label: t("browser.reload") },
-            { icon: <HomeIcon />,    fn: goHome,    enabled: true, label: t("browser.home") },
+            { icon: <HomeIcon />,    fn: goHome,    enabled: mode !== "start", label: t("browser.home") },
           ].map((btn, i) => (
             <button
               key={i}
@@ -1247,7 +1251,7 @@ export default function Browser(_props: AppComponentProps) {
           >
             {isHttps && <span style={{ color: "rgba(255,255,255,0.45)", flexShrink: 0, display: "flex" }}><LockIcon /></span>}
             <input
-              value={inputUrl}
+              ref={addressRef} value={inputUrl}
               onChange={e => setInputUrl(e.target.value)}
               placeholder={t("browser.placeholder")}
               className="flex-1 outline-none bg-transparent text-[13px]"
@@ -1318,12 +1322,23 @@ export default function Browser(_props: AppComponentProps) {
           </button>
           <button
             className="w-8 h-8 rounded-md flex items-center justify-center"
-            style={{ color: "rgba(255,255,255,0.35)" }}
-            title={t("browser.share")} aria-label={t("browser.share")} disabled
+            onClick={() => setSharing(v => !v)} aria-expanded={sharing && !!url}
+            style={{ color: url ? "#8bc5ff" : "rgba(255,255,255,0.35)" }}
+            title={t("browser.share")} aria-label={t("browser.share")} disabled={!url}
           ><ShareIcon /></button>
         </div>
       </div>
 
+      {sharing && url && (
+        <div className="flex items-center gap-3 px-5 py-2 text-xs text-white bg-[#273650]">
+          <input readOnly value={url} onFocus={e => e.target.select()} className="min-w-0 flex-1" />
+          <button onClick={async () => {
+            try { await navigator.clipboard.writeText(url); setSharing(false); }
+            catch { window.prompt(lang === "zh" ? "复制链接" : "Copy link", url); }
+          }}>{lang === "zh" ? "复制链接" : "Copy link"}</button>
+          <button onClick={() => setSharing(false)} aria-label={lang === "zh" ? "关闭" : "Close"}><CloseIcon /></button>
+        </div>
+      )}
       {/* ── Bookmarks bar ────────────────────────────────────────────── */}
       {mode !== "start" && (
         <div

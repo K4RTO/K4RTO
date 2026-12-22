@@ -86,7 +86,7 @@ export function Launchpad({ onClose, onLaunchApp }: LaunchpadProps) {
 
   return (
     <div
-      className="fixed inset-0"
+      className="launch-surface fixed inset-0" role="dialog" aria-label={t("dock.launchpad")}
       // z-stack target (high → low): LoginScreen 100000, ContextMenu /
       // AboutThisMac 99999, Spotlight 99990, Launchpad 10001 (here),
       // MenuBar popup 10000, MenuBar bar 9999, Dock 9998. So Launchpad covers
@@ -112,7 +112,7 @@ export function Launchpad({ onClose, onLaunchApp }: LaunchpadProps) {
         style={{
           top: 64,
           transform: `translateX(-50%) scale(${closing ? 0.96 : mounted ? 1 : 0.96})`,
-          width: 320,
+          width: "min(320px, 90vw)",
           height: 40,
           borderRadius: 12,
           background: "rgba(255,255,255,0.16)",
@@ -131,6 +131,7 @@ export function Launchpad({ onClose, onLaunchApp }: LaunchpadProps) {
         <input
           ref={inputRef}
           value={query}
+          onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing && apps.length) pick(apps[0].appId); }}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t("launchpad.searchPlaceholder")}
           className="flex-1 bg-transparent outline-none border-none text-[14px]"
@@ -146,10 +147,11 @@ export function Launchpad({ onClose, onLaunchApp }: LaunchpadProps) {
         className="absolute inset-x-0 grid justify-center"
         style={{
           top: 140,
-          gridTemplateColumns: "repeat(6, 120px)",
-          gap: "28px 36px",
+          gridTemplateColumns: "repeat(auto-fill,minmax(90px,1fr))",
+          maxWidth: 780, marginInline: "auto", bottom: 12, overflowY: "auto", alignContent: "start",
+          gap: "24px clamp(10px, 2vw, 30px)",
           justifyContent: "center",
-          padding: "0 32px",
+          padding: "6px 18px 24px",
           transform: `scale(${closing ? 1.08 : mounted ? 1 : 0.92})`,
           opacity: closing ? 0 : mounted ? 1 : 0,
           transformOrigin: "center top",
@@ -167,7 +169,7 @@ export function Launchpad({ onClose, onLaunchApp }: LaunchpadProps) {
         ))}
         {apps.length === 0 && (
           <div
-            className="col-span-6 text-center select-none"
+            className="col-span-full text-center select-none"
             style={{ color: "rgba(255,255,255,0.55)", fontSize: 14, padding: "60px 0" }}
           >
             {t("launchpad.noResults")}
@@ -189,7 +191,7 @@ function LaunchpadIcon({ app, label, onClick }: LaunchpadIconProps) {
     <button
       type="button"
       onClick={onClick}
-      className="flex flex-col items-center gap-1.5 cursor-pointer outline-none"
+      className="flex flex-col items-center gap-1.5 cursor-pointer focus-visible:outline-2"
       style={{ background: "transparent", border: "none", padding: 0 }}
       title={label}
     >

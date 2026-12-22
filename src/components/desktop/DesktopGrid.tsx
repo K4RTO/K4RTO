@@ -193,8 +193,10 @@ export function DesktopGrid({ onLaunchApp }: { onLaunchApp?: (appId: string, met
 
   // Read VFS Desktop dir. Hide dot-files (matches Finder convention) and the
   // Trash + system entries that shouldn't appear as user-facing icons.
+  const [ascending, setAscending] = useState(true);
   const desktopFiles = (fs?.readDir("/Users/guest/Desktop") ?? [])
-    .filter((e) => !e.name.startsWith("."));
+    .filter((e) => !e.name.startsWith("."))
+    .sort((a,b) => (ascending ? 1 : -1) * a.name.localeCompare(b.name));
 
   const openVfsItem = useCallback(
     (path: string, name: string, isDir: boolean) => {
@@ -211,20 +213,27 @@ export function DesktopGrid({ onLaunchApp }: { onLaunchApp?: (appId: string, met
   );
 
   const backgroundCtxItems: MenuItem[] = [
-    { label: t("desktop.ctx.newFolder"), action: () => {}, shortcut: "⇧⌘N", disabled: true },
+    { label: t("desktop.ctx.newFolder"), shortcut: "⇧⌘N", disabled: !fs, action: () => {
+      if (!fs) return;
+      const base = "/Users/guest/Desktop/" + t("desktop.ctx.newFolder");
+      let path = base;
+      for (let n = 2; fs.exists(path); n++) path = base + " " + n;
+      fs.mkdir(path);
+      setSelected(path);
+    } },
     { label: t("desktop.ctx.getInfo"), disabled: true },
     { separator: true },
     { label: t("desktop.ctx.changeWallpaper"), disabled: true },
     { separator: true },
-    { label: t("desktop.ctx.sortBy"), disabled: true },
+    { label: t("desktop.ctx.sortBy"), action: () => setAscending(v => !v) },
     { label: t("desktop.ctx.cleanUp"), disabled: true },
   ];
 
   const hdItems: MenuItem[] = [
     { label: t("desktop.hd.open"), action: openFinder },
-    { label: t("desktop.hd.openInNewTab"), action: openFinder },
+    { label: t("desktop.hd.openInNewTab"), disabled: true },
     { separator: true },
-    { label: t("desktop.hd.getInfo"), action: () => {} },
+    { label: t("desktop.hd.getInfo"), disabled: true },
     { separator: true },
     { label: t("desktop.hd.eject"), disabled: true },
   ];
