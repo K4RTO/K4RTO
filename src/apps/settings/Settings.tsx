@@ -513,7 +513,7 @@ export default function Settings({ windowId }: AppComponentProps) {
   const matches = panes.filter(p => [p.id, t(p.labelKey), terms[p.id]].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
-    <div data-can-back={index > 0} data-can-forward={index + 1 < history.length} className="flex h-full overflow-hidden" style={{ backgroundColor: "rgba(29,32,42,.84)", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
+    <div data-can-back={index > 0} data-can-forward={index + 1 < history.length} className="flex h-full overflow-hidden text-white/90" style={{ backgroundColor: "rgba(29,32,42,.84)", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
       {sidebar && <aside className="flex-shrink-0 overflow-y-auto pt-4 pb-5" style={{ width: 252, backgroundColor: "rgba(10,18,34,.45)", borderRight: "1px solid rgba(255,255,255,0.11)" }}>
         <div className="px-5 pb-4">
           <div className="h-10 flex items-center gap-3 px-4 rounded-full" style={{ backgroundColor: "rgba(255,255,255,0.08)" }}>
