@@ -159,6 +159,7 @@ export default function Minesweeper(_props: AppComponentProps) {
 
   // Reset board whenever difficulty changes — also resets the run state.
   useEffect(() => {
+    setFlagMode(false);
     setBoard(makeEmptyBoard(preset.rows, preset.cols));
     setStatus("ready");
     setStartTime(null);
@@ -175,6 +176,7 @@ export default function Minesweeper(_props: AppComponentProps) {
   }, [status, startTime]);
 
   const newGame = useCallback(() => {
+    setFlagMode(false);
     setBoard(makeEmptyBoard(preset.rows, preset.cols));
     setStatus("ready");
     setStartTime(null);
@@ -190,6 +192,7 @@ export default function Minesweeper(_props: AppComponentProps) {
         // is still null at this point in the same handler call, so a first-
         // click-that-immediately-wins (rare on Beginner with massive flood)
         // would otherwise record `elapsed = 0`.
+        if (prev[r][c].flagged || prev[r][c].revealed) return prev;
         const working = cloneBoard(prev);
         let runStart = startTime;
         if (status === "ready") {
@@ -199,7 +202,6 @@ export default function Minesweeper(_props: AppComponentProps) {
           setStartTime(runStart);
         }
         const cell = working[r][c];
-        if (cell.revealed || cell.flagged) return prev;
         if (cell.mine) {
           // Reveal every mine on loss so the user can see what they hit.
           for (const row of working) for (const cl of row) if (cl.mine) cl.revealed = true;
@@ -225,7 +227,7 @@ export default function Minesweeper(_props: AppComponentProps) {
 
   const handleFlag = useCallback(
     (r: number, c: number) => {
-      if (status === "won" || status === "lost" || status === "ready") return;
+      if (status === "won" || status === "lost") return;
       setBoard((prev) => {
         const cell = prev[r][c];
         if (cell.revealed) return prev;
@@ -313,7 +315,8 @@ export default function Minesweeper(_props: AppComponentProps) {
       <div
         className="inline-block shrink-0 self-start"
         style={{
-          alignSelf: "center",
+          marginInline: "auto",
+          width: "max-content",
           border: "3px inset #808080",
           background: "#808080",
           padding: 2,

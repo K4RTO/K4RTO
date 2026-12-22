@@ -381,7 +381,7 @@ export function Window({
           <AppIcon id={windowState.appId} size={18} />
           <span className="truncate">{displayTitle}</span>
         </div>
-        <div className="w-[52px]" />
+        <div className={windowState.rect.width < 285 ? "w-3" : "w-[52px]"} />
       </div>
 
       {/* Content area — transparent canvas; individual apps paint their own glass */}

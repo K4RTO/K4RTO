@@ -127,14 +127,14 @@ export default function Music({ windowId }: AppComponentProps) {
     `https://open.spotify.com/embed/playlist/${playlistId}?utm_source=generator&theme=0`;
 
   return (
-    <div className="flex flex-col w-full h-full bg-black overflow-hidden">
+    <div className="flex flex-col w-full h-full bg-black overflow-y-auto">
       <iframe title="K4RTO · Spotify"
         src={embedUrl}
         className="flex-1 min-h-0"
         width="100%"
         allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
         loading="lazy"
-        style={{ display: "block", border: "none", minHeight: 0 }}
+        style={{ display: "block", border: "none", minHeight: 352 }}
       />
       {/* Visualizer strip below the Spotify embed.
        *  When `analyser` is non-null we're rendering live frequency / time-
@@ -191,7 +191,7 @@ export default function Music({ windowId }: AppComponentProps) {
             </div>
           </div>
 
-          <VibeVisualizer mode={vizMode} height={vizMode === "wave" ? 56 : 72} analyser={analyser} />
+          <VibeVisualizer mode={vizMode} height={vizMode === "wave" ? 44 : 54} analyser={analyser} />
           <span
             className="block text-center"
             style={{

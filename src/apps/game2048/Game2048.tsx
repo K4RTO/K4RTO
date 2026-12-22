@@ -381,7 +381,7 @@ export default function Game2048(_props: AppComponentProps) {
       </div>
 
       {/* Grid */}
-      <div className="flex-1 flex items-center justify-center">
+      <div className="flex-1 min-h-0 flex items-center justify-center" style={{ containerType: "size" }}>
         <div
           style={{
             position: "relative",
@@ -392,7 +392,7 @@ export default function Game2048(_props: AppComponentProps) {
             gridTemplateColumns: `repeat(${SIZE}, 1fr)`,
             gridTemplateRows: `repeat(${SIZE}, 1fr)`,
             gap: 8,
-            width: "min(100%, 360px)",
+            width: "min(100cqw, 100cqh, 360px)",
             aspectRatio: "1 / 1",
           }}
         >
