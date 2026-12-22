@@ -312,13 +312,13 @@ export default function Calculator({ windowId }: AppComponentProps) {
   }
 
   return (
-    <div className="h-full flex flex-col select-none overflow-hidden" style={{ backgroundColor: "#1c1c1e", animation: "fadeIn 0.2s ease" }}>
+    <div className="calc-panel h-full flex flex-col select-none overflow-hidden" style={{ backgroundColor: "#1c1c1e", animation: "fadeIn 0.2s ease" }}>
       {/* Mode toggle — three-way pill (Basic / Sci / Unit). Sits in the top-
           left of the display area; doesn't compete with the digit readout. */}
       <div
         className="absolute flex items-center"
         style={{
-          top: 8, left: 8, zIndex: 1,
+          top: 12, left: 14, zIndex: 1,
           background: "rgba(255,255,255,0.06)",
           border: "1px solid rgba(255,255,255,0.12)",
           borderRadius: 6, padding: 1,
@@ -349,7 +349,7 @@ export default function Calculator({ windowId }: AppComponentProps) {
 
       {/* Display — hidden in unit mode (which renders its own input row) */}
       {mode !== "unit" && (
-        <div className="flex items-end justify-end gap-2 px-5 pb-3" style={{ backgroundColor: "#000", height: 100, flexShrink: 0, position: "relative" }}>
+        <div className="flex items-end justify-end gap-2 px-5 pb-3" style={{ background: "linear-gradient(145deg,#212536,#090c14)", fontVariantNumeric: "tabular-nums", height: 100, flexShrink: 0, position: "relative" }}>
           <span className="text-white font-light" style={{ fontSize: getFS(disp), lineHeight: 1 }}>
             {disp}
           </span>
@@ -360,13 +360,13 @@ export default function Calculator({ windowId }: AppComponentProps) {
       {mode === "unit" ? (
         <UnitConverter t={t} />
       ) : (
-        <div className="p-4 flex-1" style={{ backgroundColor: "#1c1c1e" }}>
-          <div style={{ display: "grid", gridTemplateColumns: `repeat(${gridCols}, 1fr)`, gap: 10, height: "100%" }}>
+        <div className="p-4 flex-1" style={{ backgroundColor: "#141722" }}>
+          <div style={{ display: "grid", gridTemplateColumns: `repeat(${gridCols}, 1fr)`, gap: 8, height: "100%" }}>
             {cells.map((btn, i) => {
               const bg = BG[btn.type];
               const hv = BG_HOVER[btn.type];
               return (
-                <button key={i} onClick={btn.fn}
+                <button className="calc-key" key={i} onClick={btn.fn}
                   style={{
                     gridColumn: btn.wide ? "span 2" : undefined,
                     borderRadius: 9999,

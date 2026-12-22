@@ -150,6 +150,7 @@ export default function Minesweeper(_props: AppComponentProps) {
   const t = useT();
   const [difficulty, setDifficulty] = useState<Difficulty>("beginner");
   const preset = PRESETS[difficulty];
+  const [flagMode, setFlagMode] = useState(false);
   const [board, setBoard] = useState<Cell[][]>(() => makeEmptyBoard(preset.rows, preset.cols));
   const [status, setStatus] = useState<Status>("ready");
   const [startTime, setStartTime] = useState<number | null>(null);
@@ -250,11 +251,11 @@ export default function Minesweeper(_props: AppComponentProps) {
   return (
     <div
       className="h-full flex flex-col select-none overflow-auto"
-      style={{ backgroundColor: "#c0c0c0", padding: 24 }}
+      style={{ background: "linear-gradient(145deg,#ecf1f7,#b6c1d0)", padding: 20, gap: 12 }}
       onContextMenu={(e) => e.preventDefault()}
     >
       {/* Difficulty toolbar */}
-      <div className="flex items-center gap-2 mb-3 flex-shrink-0">
+      <div className="flex items-center flex-wrap gap-2 mb-3 flex-shrink-0">
         {(Object.keys(PRESETS) as Difficulty[]).map((d) => (
           <button
             key={d}
@@ -272,6 +273,9 @@ export default function Minesweeper(_props: AppComponentProps) {
             {t(`minesweeper.diff.${d}`)}
           </button>
         ))}
+        <button className="mine-flag" aria-pressed={flagMode} onClick={() => setFlagMode(!flagMode)}>
+          ⚑ {t("game.flag")}
+        </button>
       </div>
 
       {/* Score panel — mines remaining, smiley reset, timer (classic LED look) */}
@@ -307,7 +311,7 @@ export default function Minesweeper(_props: AppComponentProps) {
 
       {/* Grid */}
       <div
-        className="inline-block"
+        className="inline-block shrink-0 self-start"
         style={{
           alignSelf: "center",
           border: "3px inset #808080",
@@ -322,7 +326,7 @@ export default function Minesweeper(_props: AppComponentProps) {
                 key={c}
                 cell={cell}
                 size={cellSize}
-                onReveal={() => handleReveal(r, c)}
+                onReveal={() => flagMode ? handleFlag(r, c) : handleReveal(r, c)}
                 onFlag={() => handleFlag(r, c)}
               />
             ))}

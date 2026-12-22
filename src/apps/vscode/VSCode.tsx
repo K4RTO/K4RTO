@@ -140,6 +140,10 @@ export default function VSCode({ windowId }: AppComponentProps) {
   const [activeTab, setActiveTab] = useState<"explorer" | "search" | "git">("explorer");
   const [sidebarFiles, setSidebarFiles] = useState<{ name: string; path: string }[]>([]);
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
+  const [query, setQuery] = useState("");
+  const visibleFiles = activeTab === "search"
+    ? sidebarFiles.filter(f => f.name.toLowerCase().includes(query.trim().toLowerCase()))
+    : sidebarFiles;
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [currentFileName, setCurrentFileName] = useState(fileName);
   const [currentFilePath, setCurrentFilePath] = useState(filePath);
@@ -288,20 +292,26 @@ export default function VSCode({ windowId }: AppComponentProps) {
       {sidebarOpen && (
         <div
           className="flex flex-col flex-shrink-0 overflow-hidden"
-          style={{ width: 200, backgroundColor: "#252526", borderRight: "1px solid rgba(255,255,255,0.07)" }}
+          style={{ width: 200, backgroundColor: "#192134", borderRight: "1px solid rgba(255,255,255,0.07)" }}
         >
           {/* Sidebar header */}
           <div
             className="flex items-center px-4 py-2 flex-shrink-0 select-none text-[11px] uppercase tracking-wider"
             style={{ color: "rgba(255,255,255,0.4)", borderBottom: "1px solid rgba(255,255,255,0.06)" }}
           >
-            {t("vscode.sidebar.explorer")}
+            {t(activeTab === "explorer" ? "vscode.sidebar.explorer" : activeTab === "search" ? "vscode.activity.search" : "vscode.activity.git")}
           </div>
 
-          {/* Files section */}
+          {activeTab === "search" && <input className="code-search" type="search" autoFocus
+            placeholder={t("vscode.activity.search")} value={query} onChange={e => setQuery(e.target.value)} />}
+          {activeTab === "git" ? (
+            <a className="code-source" href="https://github.com/K4RTO/K4RTO" target="_blank" rel="noopener noreferrer">
+              K4RTO / K4RTO ↗
+            </a>
+          ) : (
           <div className="flex-1 overflow-y-auto">
             <div
-              className="flex items-center gap-1 px-4 py-1 cursor-pointer select-none text-[12px]"
+              className="flex items-center gap-1 px-4 py-1 select-none text-[12px]"
               title={currentFilePath.split("/").slice(0, -1).join("/") || "/"}
             >
               <ChevronDown />
@@ -311,11 +321,11 @@ export default function VSCode({ windowId }: AppComponentProps) {
                   : (currentFilePath.split("/").slice(0, -1).pop() || "Files")}
               </span>
             </div>
-            {sidebarFiles.map(f => (
+            {visibleFiles.map(f => (
               <button
                 key={f.path}
                 onClick={() => openSidebarFile(f.path, f.name)}
-                className="w-full flex items-center gap-2 px-4 py-1 text-left text-[12px]"
+                className="w-full flex items-center gap-2 px-4 py-2 text-left text-[12px]"
                 style={{
                   color: f.name === currentFileName ? "#ffffff" : "rgba(255,255,255,0.65)",
                   backgroundColor: f.name === currentFileName ? "rgba(255,255,255,0.1)" : "transparent",
@@ -325,20 +335,14 @@ export default function VSCode({ windowId }: AppComponentProps) {
                 <span className="truncate">{f.name}</span>
               </button>
             ))}
-            {sidebarFiles.length === 0 && (
+            {visibleFiles.length === 0 && (
               <div className="px-4 py-2 text-[11px]" style={{ color: "rgba(255,255,255,0.25)" }}>
                 {t("vscode.sidebar.noFiles")}
               </div>
             )}
 
-            {/* Outline section placeholder */}
-            <div className="flex items-center gap-1 px-4 py-1 mt-2 cursor-pointer select-none">
-              <ChevronRight2 />
-              <span className="uppercase text-[11px] tracking-wider" style={{ color: "rgba(255,255,255,0.5)" }}>
-                {t("vscode.sidebar.outline")}
-              </span>
-            </div>
           </div>
+          )}
         </div>
       )}
 

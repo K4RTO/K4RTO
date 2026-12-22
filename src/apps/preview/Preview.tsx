@@ -1,5 +1,7 @@
 "use client";
 
+import { AppIcon } from "@/components/shared/AppIcon";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
@@ -47,7 +49,11 @@ export default function Preview({ windowId }: AppComponentProps) {
   const { lang } = useSystem();
   const t = useT();
   const meta = state.windows.get(windowId)?.meta ?? {};
-  const { publicPath = "", fileName = "Preview", filePath = "" } = meta;
+  const [showResume, setShowResume] = useState(false);
+  const { publicPath = "", fileName = "Preview", filePath = "" } =
+    showResume && !meta.filePath && !meta.publicPath
+      ? { fileName: "Resume.pdf", publicPath: "/K4RTO/Resume.pdf", filePath: "/K4RTO/Resume.pdf" }
+      : meta;
 
   const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
   const isPdf = ext === "pdf";
@@ -197,11 +203,11 @@ export default function Preview({ windowId }: AppComponentProps) {
   return (
     <div
       className="flex flex-col h-full overflow-hidden"
-      style={{ backgroundColor: "#1e1e1e", color: "rgba(255,255,255,0.85)" }}
+      style={{ backgroundColor: "rgba(19,26,44,.63)", color: "rgba(255,255,255,0.85)" }}
     >
       {/* Toolbar */}
       <div
-        className="glass-surface glass-thin flex items-center gap-3 flex-shrink-0 select-none"
+        className="app-tools glass-surface glass-thin flex items-center gap-3 flex-shrink-0 select-none"
         style={{
           height: 48,
           padding: "0 16px",
@@ -308,7 +314,7 @@ export default function Preview({ windowId }: AppComponentProps) {
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-auto flex items-start justify-center" style={{ backgroundColor: "#2a2a2a", padding: 24 }} aria-busy={isPdf && numPages === null && !pdfError}>
+      <div className="preview-canvas flex-1 overflow-auto flex items-start" style={{ padding: 20 }} aria-busy={isPdf && numPages === null && !pdfError}>
         {isPdf && actualPath ? (
           <Document
             file={actualPath}
@@ -350,8 +356,12 @@ export default function Preview({ windowId }: AppComponentProps) {
             />
           </div>
         ) : (
-          <div style={{ color: "rgba(255,255,255,0.3)", fontSize: 14, marginTop: 80 }}>
-            {t("preview.noFile")}
+          <div className="app-empty" style={{ color: "#81c5ff" }}>
+            <AppIcon id="preview" size={64} />
+            <span>{t("preview.noFile")}</span>
+            {!meta.filePath && !meta.publicPath && (
+              <button onClick={() => setShowResume(true)}>{t("preview.openResume")}</button>
+            )}
           </div>
         )}
       </div>

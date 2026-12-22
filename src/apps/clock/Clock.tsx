@@ -124,7 +124,7 @@ export default function Clock(_props: AppComponentProps) {
     <div
       className="h-full overflow-auto"
       style={{
-        backgroundColor: "#000",
+        background: "linear-gradient(150deg, #0a1830de, #0d0e1cf7)",
         color: "white",
         fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif",
         animation: "fadeIn 0.2s ease",
@@ -146,7 +146,7 @@ export default function Clock(_props: AppComponentProps) {
 
       {/* City grid */}
       <div
-        className="grid p-5 gap-4"
+        className="grid p-4 gap-3"
         style={{ gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))" }}
       >
         {CITIES.map((city) => {
@@ -158,9 +158,9 @@ export default function Clock(_props: AppComponentProps) {
               key={city.key}
               className="flex flex-col items-center rounded-2xl overflow-hidden"
               style={{
-                backgroundColor: isNight ? "rgba(255,255,255,0.05)" : "rgba(255,255,255,0.08)",
+                background: isNight ? "linear-gradient(145deg,#35437488,#111c37)" : "linear-gradient(145deg,#1f5987aa,#173756)",
                 border: "1px solid rgba(255,255,255,0.09)",
-                padding: "20px 16px 16px",
+                padding: "14px 16px",
                 transition: "background-color 0.3s",
               }}
             >
@@ -173,7 +173,7 @@ export default function Clock(_props: AppComponentProps) {
               </div>
 
               {/* Date */}
-              <div style={{ fontSize: 12, color: "rgba(255,255,255,0.4)", marginTop: 2 }}>
+              <div style={{ fontSize: 12, color: "rgba(255,255,255,0.7)", marginTop: 2 }}>
                 {dateStr}
                 {diff !== 0 && (
                   <span style={{ color: "#FF9F0A", marginLeft: 4 }}>
@@ -183,7 +183,7 @@ export default function Clock(_props: AppComponentProps) {
               </div>
 
               {/* Digital time */}
-              <div style={{ fontSize: 22, fontWeight: 300, color: isNight ? "rgba(255,255,255,0.6)" : "rgba(255,255,255,0.9)", marginTop: 8, letterSpacing: "0.02em" }}>
+              <div style={{ fontVariantNumeric: "tabular-nums", fontSize: 22, fontWeight: 500, color: isNight ? "rgba(255,255,255,0.6)" : "rgba(255,255,255,0.9)", marginTop: 8, letterSpacing: "0.02em" }}>
                 {timeStr}
               </div>
             </div>

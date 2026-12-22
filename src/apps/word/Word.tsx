@@ -115,7 +115,7 @@ export default function Word({ windowId }: AppComponentProps) {
       {/* Title bar supplement */}
       <div
         className="flex items-center flex-shrink-0 select-none"
-        style={{ height: 36, padding: "0 20px", backgroundColor: "#2b579a", borderBottom: "1px solid rgba(0,0,0,0.2)" }}
+        style={{ height: 42, padding: "0 20px", background: "linear-gradient(110deg,#194483,#2970bd)", borderBottom: "1px solid rgba(0,0,0,0.2)" }}
       >
         <span className="text-[12px] font-medium" style={{ color: "rgba(255,255,255,0.9)" }}>
           {fileName}{modified ? " ●" : ""}
@@ -132,7 +132,7 @@ export default function Word({ windowId }: AppComponentProps) {
 
       {/* Ribbon */}
       <div
-        className="flex items-center flex-wrap gap-1.5 flex-shrink-0 select-none"
+        className="app-tools word-tools flex items-center gap-1.5 flex-shrink-0 select-none"
         style={{ height: 48, padding: "0 20px", backgroundColor: "#ffffff", borderBottom: "1px solid #d0d0d0", boxShadow: "0 1px 3px rgba(0,0,0,0.07)" }}
       >
         {/* Font size */}
@@ -170,18 +170,19 @@ export default function Word({ windowId }: AppComponentProps) {
       {/* Document area */}
       <div
         className="flex-1 overflow-auto flex justify-center py-8 px-4"
-        style={{ backgroundColor: "#e8e8e8" }}
+        style={{ background: "linear-gradient(#d3dce9,#e8edf4)" }}
       >
         {/* Paper */}
         <div
           style={{
             width: "100%",
+            alignSelf: "flex-start",
             maxWidth: 720,
             minHeight: "100%",
             backgroundColor: "#ffffff",
             boxShadow: "0 2px 12px rgba(0,0,0,0.18), 0 1px 3px rgba(0,0,0,0.1)",
-            padding: "48px 64px",
-            borderRadius: 2,
+            padding: "clamp(22px, 6cqw, 48px) clamp(24px, 8cqw, 64px)",
+            borderRadius: 7,
           }}
         >
           <div

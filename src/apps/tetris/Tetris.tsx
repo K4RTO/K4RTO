@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useWindowManager } from "@/contexts/WindowManagerContext";
 import type { AppComponentProps } from "@/apps/registry";
 import { useT } from "@/contexts/SystemContext";
 
@@ -188,6 +189,8 @@ function tickIntervalForLevel(level: number): number {
 
 export default function Tetris(_props: AppComponentProps) {
   const t = useT();
+  const { state } = useWindowManager();
+  const active = state.windowOrder.findLast(id => state.windows.get(id)?.status !== "minimized") === _props.windowId;
   const [board, setBoard] = useState<Board>(emptyBoard);
   const [piece, setPiece] = useState<Piece | null>(null);
   const [bag, setBag] = useState<TetrominoKey[]>(() => shuffle(ALL_PIECES));
@@ -340,9 +343,17 @@ export default function Tetris(_props: AppComponentProps) {
     setPiece(null);
   }, []);
 
+  useEffect(() => {
+    if (!active) setStatus(s => s === "playing" ? "paused" : s);
+  }, [active]);
+
   // Keyboard input — global, so users don't have to focus the canvas first.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (!active || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable ||
+          e.target.matches("input, textarea, select") || (e.key === " " && e.target.closest("button")))) return;
+      if (document.querySelector(".login-layer, .search-panel")) return;
       if (e.key === " " || e.key === "p" || e.key === "P") {
         if (statusRef.current === "playing") { e.preventDefault(); setStatus("paused"); return; }
         if (statusRef.current === "paused")  { e.preventDefault(); setStatus("playing"); return; }
@@ -353,13 +364,11 @@ export default function Tetris(_props: AppComponentProps) {
       else if (e.key === "ArrowDown")  { e.preventDefault(); if (tryMove(0, 1)) setScore((s) => s + 1); }
       else if (e.key === "ArrowUp" || e.key === "x" || e.key === "X") { e.preventDefault(); rotate("cw"); }
       else if (e.key === "z" || e.key === "Z") { e.preventDefault(); rotate("ccw"); }
-      else if (e.key === "Shift" || e.key === " ") { e.preventDefault(); hardDrop(); }
-      // Space is handled above as pause when paused, hard-drop while playing.
-      else if (e.key === " " && statusRef.current === "playing") { e.preventDefault(); hardDrop(); }
+      else if (e.key === "Shift") { e.preventDefault(); hardDrop(); }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [tryMove, rotate, hardDrop]);
+  }, [active, tryMove, rotate, hardDrop]);
 
   // Render-time board: actual board + the active piece overlaid, for the grid
   // displayed to the user. Doesn't mutate state.
@@ -381,7 +390,7 @@ export default function Tetris(_props: AppComponentProps) {
   }, [board, piece]);
 
   return (
-    <div className="h-full flex select-none overflow-hidden" style={{ backgroundColor: "#1a1a2e", padding: 24, color: "#e6edf3", gap: 18 }}>
+    <div className="h-full flex select-none overflow-hidden" style={{ background: "linear-gradient(155deg,#302352,#10162c)", padding: 18, color: "#e6edf3", gap: 18 }}>
       {/* Board (left) */}
       <div
         style={{
@@ -422,7 +431,7 @@ export default function Tetris(_props: AppComponentProps) {
       </div>
 
       {/* Side panel: score / level / next / hint */}
-      <div className="flex flex-col gap-3" style={{ minWidth: 130 }}>
+      <div className="flex flex-col gap-2 overflow-y-auto" style={{ minWidth: 130, flex: 1 }}>
         <SidePill label={t("tetris.score")} value={score} />
         <SidePill label={t("tetris.best")}  value={best} />
         <SidePill label={t("tetris.level")} value={level} />
@@ -445,6 +454,15 @@ export default function Tetris(_props: AppComponentProps) {
           </div>
         )}
 
+        <div className="block-controls">
+          <button disabled={status !== "playing"} aria-label={t("game.moveLeft")} onClick={() => tryMove(-1, 0)}>←</button>
+          <button disabled={status !== "playing"} aria-label={t("game.rotate")} onClick={() => rotate("cw")}>↻</button>
+          <button disabled={status !== "playing"} aria-label={t("game.moveRight")} onClick={() => tryMove(1, 0)}>→</button>
+          <button disabled={status !== "playing"} onClick={hardDrop}>{t("game.drop")}</button>
+          <button disabled={status === "over"} onClick={() => setStatus(status === "playing" ? "paused" : "playing")}>
+            {t(status === "playing" ? "game.pause" : "game.resume")}
+          </button>
+        </div>
         <button
           onClick={newGame}
           style={{

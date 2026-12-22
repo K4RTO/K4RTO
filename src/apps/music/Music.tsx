@@ -128,9 +128,9 @@ export default function Music({ windowId }: AppComponentProps) {
 
   return (
     <div className="flex flex-col w-full h-full bg-black overflow-hidden">
-      <iframe
+      <iframe title="K4RTO · Spotify"
         src={embedUrl}
-        className="flex-1"
+        className="flex-1 min-h-0"
         width="100%"
         allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
         loading="lazy"
@@ -142,19 +142,13 @@ export default function Music({ windowId }: AppComponentProps) {
        *  sine sums. The label and Capture button reflect the state. */}
       {vizMode !== "off" && (
         <div
-          className="flex-shrink-0 relative"
+          className="music-deck flex-shrink-0 relative"
           style={{
             backgroundColor: "#0a0a0a",
             borderTop: "1px solid rgba(255,255,255,0.06)",
           }}
         >
-          <VibeVisualizer mode={vizMode} height={vizMode === "wave" ? 56 : 72} analyser={analyser} />
-
-          {/* Top-right cluster: mode picker + capture toggle. */}
-          <div
-            className="absolute flex items-center gap-1"
-            style={{ top: 4, right: 6 }}
-          >
+          <div className="flex items-center justify-center flex-wrap gap-2">
             {/* Capture / Stop button. Color shifts to Spotify green when live. */}
             <button
               onClick={captureState === "live" ? stopCapture : startCapture}
@@ -197,13 +191,13 @@ export default function Music({ windowId }: AppComponentProps) {
             </div>
           </div>
 
-          {/* Bottom-left honesty label — flips to LIVE state when capturing. */}
+          <VibeVisualizer mode={vizMode} height={vizMode === "wave" ? 56 : 72} analyser={analyser} />
           <span
-            className="absolute"
+            className="block text-center"
             style={{
-              bottom: 4, left: 8,
+
               fontSize: 9,
-              color: captureState === "live" ? "rgba(30,215,96,0.85)" : "rgba(255,255,255,0.3)",
+              color: captureState === "live" ? "rgba(30,215,96,0.85)" : "rgba(255,255,255,0.7)",
               pointerEvents: "none",
               letterSpacing: "0.04em",
             }}
@@ -215,12 +209,12 @@ export default function Music({ windowId }: AppComponentProps) {
            *  to enable audio sharing — most common failure mode of this API. */}
           {captureState === "denied" && (
             <div
-              className="absolute"
+              className="block text-center"
               style={{
-                bottom: 22, left: 8,
+
                 fontSize: 9.5,
                 color: "rgba(255,180,80,0.95)",
-                maxWidth: "55%",
+                maxWidth: "100%",
                 lineHeight: 1.35,
               }}
             >
@@ -229,12 +223,12 @@ export default function Music({ windowId }: AppComponentProps) {
           )}
           {captureState === "unsupported" && (
             <div
-              className="absolute"
+              className="block text-center"
               style={{
-                bottom: 22, left: 8,
+
                 fontSize: 9.5,
                 color: "rgba(255,120,120,0.95)",
-                maxWidth: "55%",
+                maxWidth: "100%",
                 lineHeight: 1.35,
               }}
             >

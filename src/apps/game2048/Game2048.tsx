@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useWindowManager } from "@/contexts/WindowManagerContext";
 import type { AppComponentProps } from "@/apps/registry";
 import { useT } from "@/contexts/SystemContext";
 
@@ -196,6 +197,8 @@ function loadBest(): number {
 
 export default function Game2048(_props: AppComponentProps) {
   const t = useT();
+  const { state } = useWindowManager();
+  const active = state.windowOrder.findLast(id => state.windows.get(id)?.status !== "minimized") === _props.windowId;
   const [board, setBoard] = useState<Board>(() => initialBoard());
   const [score, setScore] = useState(0);
   const [best, setBest] = useState(loadBest);
@@ -204,7 +207,9 @@ export default function Game2048(_props: AppComponentProps) {
   // doesn't keep re-appearing after the user dismisses it.
   const [keepPlaying, setKeepPlaying] = useState(false);
 
+  const [previous, setPrevious] = useState<{ board: Board; score: number } | null>(null);
   const newGame = useCallback(() => {
+    setPrevious(null);
     setBoard(initialBoard());
     setScore(0);
     setStatus("playing");
@@ -229,7 +234,7 @@ export default function Game2048(_props: AppComponentProps) {
 
   const apply = useCallback(
     (dir: Direction) => {
-      if (status === "over") return;
+      if (status !== "playing") return;
       // Compute the move against the latest board (read via ref, not closure).
       const result = move(boardRef.current, dir);
       if (!result.changed) return;
@@ -238,6 +243,7 @@ export default function Game2048(_props: AppComponentProps) {
 
       // Single state commit per logical move — board, score, best, animation
       // markers, and status all happen here in sequence, no nesting.
+      setPrevious({ board: boardRef.current, score });
       setBoard(next);
       setScore((s) => {
         const newScore = s + result.gained;
@@ -264,7 +270,7 @@ export default function Game2048(_props: AppComponentProps) {
         setStatus("over");
       }
     },
-    [status, keepPlaying],
+    [status, keepPlaying, score],
   );
 
   // Keyboard input — global keydown so the game responds even when the inner
@@ -274,6 +280,10 @@ export default function Game2048(_props: AppComponentProps) {
   useEffect(() => { applyRef.current = apply; }, [apply]);
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (!active || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable ||
+          e.target.matches("input, textarea, select") || (e.key === " " && e.target.closest("button")))) return;
+      if (document.querySelector(".login-layer, .search-panel")) return;
       const k = e.key.toLowerCase();
       let dir: Direction | null = null;
       if (e.key === "ArrowUp" || k === "w") dir = "up";
@@ -287,7 +297,7 @@ export default function Game2048(_props: AppComponentProps) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [active]);
 
   // Touch/swipe — basic threshold detection. Useful on trackpad gestures too.
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -327,7 +337,7 @@ export default function Game2048(_props: AppComponentProps) {
   return (
     <div
       className="h-full flex flex-col select-none overflow-hidden"
-      style={{ backgroundColor: "#faf8ef", padding: 24 }}
+      style={{ background: "linear-gradient(135deg,#fff9ea,#f5e5d3)", padding: 20, gap: 12 }}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
@@ -341,9 +351,18 @@ export default function Game2048(_props: AppComponentProps) {
       </div>
 
       <div className="flex items-center justify-between mb-3 flex-shrink-0">
-        <div style={{ fontSize: 12, color: "#776e65", lineHeight: 1.4, maxWidth: 260 }}>
+        <div style={{ fontSize: 12, color: "#776e65", lineHeight: 1.4, maxWidth: "46%" }}>
           {t("game2048.hint")}
         </div>
+        <button className="tile-undo" disabled={!previous} onClick={() => {
+          if (!previous) return;
+          setBoard(previous.board);
+          setScore(previous.score);
+          setSpawnedCells(new Set());
+          setMergedCells(new Set());
+          setStatus("playing");
+          setPrevious(null);
+        }}>{t("menu.edit.undo")}</button>
         <button
           onClick={newGame}
           style={{

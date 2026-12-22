@@ -1,5 +1,7 @@
 "use client";
 
+import { ToolIcon } from "@/components/shared/AppIcon";
+
 import { useEffect, useState, useRef, useCallback } from "react";
 import type { AppComponentProps } from "@/apps/registry";
 import { useFileSystemOptional } from "@/contexts/FileSystemContext";
@@ -26,7 +28,7 @@ export default function TextEdit({ meta }: AppComponentProps) {
   const taRef = useRef<HTMLTextAreaElement>(null);
   const openedMetaPath = useRef<string | null>(null);
 
-  const dim = { color: "rgba(255,255,255,0.4)" } as React.CSSProperties;
+  const dim = { color: "rgba(255,255,255,0.66)" } as React.CSSProperties;
   const normal = { color: "rgba(255,255,255,0.85)" } as React.CSSProperties;
 
   const handleNew = useCallback(() => { setContent(""); setFilename(null); setModified(false); }, []);
@@ -89,12 +91,12 @@ export default function TextEdit({ meta }: AppComponentProps) {
   return (
     <div className="flex flex-col h-full overflow-hidden" style={{ backgroundColor: "#1e1e1e", fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif", position: "relative", animation: "fadeIn 0.2s ease" }}>
       {/* Toolbar */}
-      <div className="flex items-center justify-between px-5 flex-shrink-0" style={{ height: 40, backgroundColor: "#2a2a2c", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+      <div className="app-tools flex items-center justify-between gap-3 px-4 flex-shrink-0" style={{ height: 48, backgroundColor: "#292e3b", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
         <div className="flex items-center gap-1">
-          {([[t("textedit.new"), handleNew], [t("textedit.open"), handleOpen], [t("textedit.save"), handleSave]] as [string, () => void][]).map(([label, fn]) => (
-            <button key={label} onClick={fn} className="px-2.5 py-1 rounded"
+          {([[t("textedit.new"), handleNew], [t("textedit.open"), handleOpen], [t("textedit.save"), handleSave]] as [string, () => void][]).map(([label, fn], index) => (
+            <button key={label} onClick={fn} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded"
               style={{ ...normal, backgroundColor: "rgba(255,255,255,0.07)", fontSize: 12 }}>
-              {label}
+              <ToolIcon name={index === 0 ? "new" : index === 1 ? "open" : "save"} />{label}
             </button>
           ))}
           <div className="w-px h-5 mx-1" style={{ backgroundColor: "rgba(255,255,255,0.1)" }} />
@@ -119,13 +121,13 @@ export default function TextEdit({ meta }: AppComponentProps) {
       {/* Editor */}
       <textarea ref={taRef} value={content} onChange={e => { setContent(e.target.value); setModified(true); }}
         placeholder={t("textedit.startTyping")} spellCheck={false}
-        className="flex-1 px-6 py-4 outline-none border-none resize-none"
+        className="flex-1 px-6 py-5 outline-none border-none resize-none"
         style={{ backgroundColor: "#1e1e1e", ...normal, fontSize, lineHeight: "1.6", fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif", fontWeight: bold ? 700 : 400, fontStyle: italic ? "italic" : "normal", textDecoration: underline ? "underline" : "none", whiteSpace: wrap ? "pre-wrap" : "pre", overflowX: wrap ? "hidden" : "auto" }}
       />
 
       {/* Status bar */}
       <div className="flex items-center justify-between px-5 flex-shrink-0"
-        style={{ height: 24, backgroundColor: "#242424", borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+        style={{ height: 30, backgroundColor: "#252a34", borderTop: "1px solid rgba(255,255,255,0.06)" }}>
         <span style={{ ...dim, fontSize: 11 }}>
           {t("textedit.words")} {wordCount(content)}&nbsp;&nbsp;{t("textedit.chars")} {content.length}
           {modified && <span style={{ color: "rgba(255,180,50,0.8)", marginLeft: 8 }}>&#9679;</span>}

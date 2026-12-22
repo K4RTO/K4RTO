@@ -7,6 +7,7 @@ import { ContextMenu, type MenuItem } from "@/components/shared/ContextMenu";
 import { useFileSystemOptional } from "@/contexts/FileSystemContext";
 import { useProcesses } from "@/contexts/ProcessContext";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
+import { AppIcon, ToolIcon } from "@/components/shared/AppIcon";
 import { planOpenFile } from "@/services/app-manager";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -61,6 +62,7 @@ function pathToSegments(path: string, t: Translator): string[] {
 // ── Types ──────────────────────────────────────────────────────────────────
 
 interface FileEntry {
+  appId?: string;
   name: string;
   type: "folder" | "file";
   size: string;
@@ -324,12 +326,13 @@ export default function Finder({ windowId }: AppComponentProps) {
       name: e.name,
       type: e.type === "dir" ? "folder" : "file",
       size: e.type === "file" ? formatSize(e.size, t) : "--",
-      kind: e.type === "dir" ? "Folder" : guessKind(e.name),
+      kind: e.type === "dir" ? "Folder" : e.metadata?.kind ?? guessKind(e.name),
       date: formatDate(e.modifiedAt, lang, t),
       fullPath: e.path,
+      appId: e.metadata?.kind === "Application" ? e.metadata.defaultAppId : undefined,
     })));
     setSelectedFile(null);
-  }, [fs]);
+  }, [fs, lang, t]);
 
   // Navigate to a path (adds to history)
   const navigateTo = useCallback((path: string) => {
@@ -599,15 +602,15 @@ export default function Finder({ windowId }: AppComponentProps) {
       <div className="finder-toolbar-glass flex items-center gap-2 px-5 h-[52px] flex-shrink-0 select-none">
         {/* Back / Forward */}
         <div className="flex items-center gap-0.5 mr-1">
-          <button onClick={goBack}
+          <button onClick={goBack} disabled={!canGoBack} aria-label={t("menu.go.back")}
             className="w-7 h-7 rounded-full flex items-center justify-center text-[18px]"
             style={{ color: canGoBack ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.2)", cursor: canGoBack ? "pointer" : "default" }}>
-            &#8249;
+            <ToolIcon name="back" />
           </button>
-          <button onClick={goForward}
+          <button onClick={goForward} disabled={!canGoForward} aria-label={t("menu.go.forward")}
             className="w-7 h-7 rounded-full flex items-center justify-center text-[18px]"
             style={{ color: canGoForward ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.2)", cursor: canGoForward ? "pointer" : "default" }}>
-            &#8250;
+            <ToolIcon name="forward" />
           </button>
         </div>
 
@@ -678,7 +681,7 @@ export default function Finder({ windowId }: AppComponentProps) {
             }}
             className="px-3 h-7 rounded-[6px] text-[12px] mr-2"
             style={{
-              color: files.length > 0 ? "white" : "rgba(255,255,255,0.35)",
+              color: files.length > 0 ? "white" : "rgba(255,255,255,0.59)",
               backgroundColor: files.length > 0 ? "rgba(255,59,48,0.85)" : "rgba(255,255,255,0.06)",
               border: "1px solid rgba(255,255,255,0.12)",
               cursor: files.length > 0 ? "pointer" : "default",
@@ -695,7 +698,11 @@ export default function Finder({ windowId }: AppComponentProps) {
           style={{ border: "1px solid rgba(255,255,255,0.12)", backgroundColor: "rgba(255,255,255,0.06)" }}>
           {([["icons", <IconsViewIcon />], ["list", <ListViewIcon />], ["columns", <ColumnViewIcon />], ["gallery", <GalleryViewIcon />]] as const).map(([mode, icon]) => (
             <button key={mode}
-              onClick={() => setViewMode(mode === "icons" ? "icons" : "list")}
+              disabled={mode === "columns" || mode === "gallery"}
+              aria-label={t("menu.view.as" + mode[0].toUpperCase() + mode.slice(1))}
+              aria-pressed={mode === viewMode}
+              title={mode === "columns" || mode === "gallery" ? t("finder.toolbar.comingSoon") : undefined}
+              onClick={() => { if (mode === "list" || mode === "icons") setViewMode(mode); }}
               className="w-9 h-7 flex items-center justify-center"
               style={{
                 color: viewMode === mode ? "white" : "rgba(255,255,255,0.45)",
@@ -760,7 +767,7 @@ export default function Finder({ windowId }: AppComponentProps) {
       <div className="flex flex-1 overflow-hidden">
         {/* ── Sidebar ── */}
         <div className="finder-sidebar-glass flex-shrink-0 overflow-y-auto py-2 select-none"
-          style={{ width: 210 }}>
+          style={{ width: 184 }}>
           {sidebarData.map((section, si) => (
             <div key={si} className="mb-1">
               {section.header && (
@@ -775,12 +782,12 @@ export default function Finder({ windowId }: AppComponentProps) {
                   <button key={item.id} onClick={() => handleSidebarSelect(item.id)}
                     className="w-full flex items-center gap-2 text-[13px] text-left"
                     style={{
-                      padding: "5px 10px 5px 16px",
+                      padding: "7px 10px",
                       color: isActive ? "white" : "rgba(255,255,255,0.75)",
                       backgroundColor: isActive ? "rgba(0, 96, 220, 0.92)" : "transparent",
                       borderRadius: 6,
-                      margin: "1px 6px",
-                      width: "calc(100% - 12px)",
+                      margin: "1px 12px",
+                      width: "calc(100% - 24px)",
                     }}>
                     <span style={{ color: isActive ? "white" : "#4a9eff", flexShrink: 0 }}>
                       {item.icon}
@@ -794,7 +801,7 @@ export default function Finder({ windowId }: AppComponentProps) {
         </div>
 
         {/* ── File Content ── */}
-        <div className="flex-1 flex flex-col overflow-hidden">
+        <div className="finder-files min-w-0 flex-1 flex flex-col overflow-hidden">
           {specialView ? (
             <SpecialView kind={specialView} t={t} />
           ) : viewMode === "list" ? (
@@ -825,7 +832,7 @@ export default function Finder({ windowId }: AppComponentProps) {
                       onClick={() => setSelectedFile(file.name)}
                       onDoubleClick={() => openFile(file)}
                       onContextMenu={e => openCtxMenu(e, file)}
-                      className="flex items-center h-[26px] text-[13px] cursor-default select-none"
+                      className="finder-row flex items-center h-[34px] text-[13px] cursor-default select-none"
                       style={{
                         backgroundColor: isSel ? "rgba(0, 96, 220, 0.92)" : i % 2 === 0 ? "rgba(255,255,255,0.025)" : "transparent",
                         color: isSel ? "white" : "rgba(255,255,255,0.8)",
@@ -840,23 +847,23 @@ export default function Finder({ windowId }: AppComponentProps) {
                       </span>
                       {/* Icon */}
                       <span className="mr-2 flex-shrink-0">
-                        {file.type === "folder" ? <FolderFileIcon size={15} /> : <DocumentFileIcon size={15} />}
+                        {file.appId ? <AppIcon id={file.appId} size={20} /> : file.type === "folder" ? <FolderFileIcon size={15} /> : <DocumentFileIcon size={15} />}
                       </span>
                       {/* Name */}
                       <span className="flex-1 min-w-0 truncate">{file.name}</span>
                       {/* Size */}
                       <span className="w-20 text-right flex-shrink-0"
-                        style={{ paddingRight: 12, color: isSel ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.35)" }}>
+                        style={{ paddingRight: 12, color: isSel ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.59)" }}>
                         {file.size}
                       </span>
                       {/* Kind */}
                       <span className="w-36 flex-shrink-0 truncate"
-                        style={{ paddingLeft: 8, color: isSel ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.35)" }}>
+                        style={{ paddingLeft: 8, color: isSel ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.59)" }}>
                         {file.kind}
                       </span>
                       {/* Date */}
                       <span className="w-40 flex-shrink-0 truncate"
-                        style={{ paddingLeft: 8, color: isSel ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.35)" }}>
+                        style={{ paddingLeft: 8, color: isSel ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.59)" }}>
                         {file.date}
                       </span>
                     </div>
@@ -872,15 +879,15 @@ export default function Finder({ windowId }: AppComponentProps) {
                   <span style={{ color: "rgba(255,255,255,0.25)", fontSize: 13 }}>{t("finder.emptyFolder")}</span>
                 </div>
               ) : (
-                <div className="grid grid-cols-5 gap-3">
+                <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(94px, 1fr))" }}>
                   {sortedFiles.map(file => (
                     <div key={file.name}
                       onClick={() => setSelectedFile(file.name)}
                       onDoubleClick={() => openFile(file)}
                       onContextMenu={e => openCtxMenu(e, file)}
-                      className="flex flex-col items-center gap-1.5 p-2 rounded-lg cursor-default"
+                      className="flex min-w-0 flex-col items-center gap-2 p-2 rounded-xl cursor-default"
                       style={{ backgroundColor: selectedFile === file.name ? "rgba(0, 96, 220, 0.92)" : "transparent" }}>
-                      {file.type === "folder" ? <FolderFileIcon size={52} /> : <DocumentFileIcon size={52} />}
+                      {file.appId ? <AppIcon id={file.appId} size={52} /> : file.type === "folder" ? <FolderFileIcon size={52} /> : <DocumentFileIcon size={52} />}
                       <span className="text-[11px] text-center truncate w-full"
                         style={{ color: selectedFile === file.name ? "white" : "rgba(255,255,255,0.8)" }}>
                         {file.name}
@@ -899,7 +906,7 @@ export default function Finder({ windowId }: AppComponentProps) {
               <span key={`${seg}-${i}`} className="flex items-center gap-1 flex-shrink-0">
                 <span
                   className="cursor-default"
-                  style={{ color: i === arr.length - 1 ? "rgba(255,255,255,0.6)" : "rgba(255,255,255,0.35)" }}
+                  style={{ color: i === arr.length - 1 ? "rgba(255,255,255,0.6)" : "rgba(255,255,255,0.59)" }}
                   onClick={() => {
                     if (i === 0) return;                  // Macintosh HD
                     if (i === arr.length - 1) return;     // already on this dir — don't duplicate history

@@ -1,5 +1,7 @@
 "use client";
 
+import { AppIcon, ToolIcon } from "@/components/shared/AppIcon";
+
 import { Fragment, useState, useEffect, useCallback, useMemo, useRef, useImperativeHandle, forwardRef } from "react";
 import type { RefObject } from "react";
 import type { AppComponentProps } from "@/apps/registry";
@@ -204,7 +206,7 @@ function FormatToolbar({ editorRef, disabled, pinnedLabel, t }: FormatToolbarPro
     { label: "1.",  cmd: "insertOrderedList",   title: t("notes.fmt.numberedList") },
   ];
   return (
-    <div className="flex items-center gap-1 px-5 py-2 flex-shrink-0" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+    <div className="app-tools flex items-center gap-1 px-4 py-2 flex-shrink-0" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
       {buttons.map((b, idx) => (
         <Fragment key={b.cmd + b.label}>
           {(idx === 3 || idx === 5) && (
@@ -312,6 +314,8 @@ export default function Notes(_props: AppComponentProps) {
 
   const createNote = useCallback(() => {
     const n: Note = { id: `note-${Date.now()}`, title: t("notes.newNote"), content: "", modifiedAt: Date.now() };
+    setNoteQuery("");
+    setTagFilter(null);
     setNotes(prev => [n, ...prev]);
     setSelId(n.id);
     persist(n);
@@ -416,32 +420,34 @@ export default function Notes(_props: AppComponentProps) {
   const normal = { color: "rgba(255,255,255,0.85)" } as React.CSSProperties;
 
   return (
-    <div className="flex h-full overflow-hidden" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif", animation: "fadeIn 0.2s ease" }}>
+    <div className="notes-workspace flex h-full overflow-hidden" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif", animation: "fadeIn 0.2s ease" }}>
       {/* Sidebar */}
-      <div className="flex-shrink-0 flex flex-col overflow-y-auto" style={{ width: 175, backgroundColor: "#1c1c1e" }}>
+      <div className="flex-shrink-0 flex flex-col overflow-y-auto" style={{ width: 155, backgroundColor: "rgba(32,27,22,.62)" }}>
         <div className="pt-3 pb-2">
           <div className="px-4 pt-2 pb-1" style={{ ...dim, fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>{t("notes.iCloud")}</div>
           {[{ key: "notes-item", label: t("notes.notes"), id: "notes" }, { key: "deleted-item", label: t("notes.recentlyDeleted"), id: "deleted" }].map(item => (
-            <button key={item.key} className="w-full flex items-center gap-2 py-1.5 text-left rounded"
-              style={{ ...normal, fontSize: 13, paddingLeft: 16, paddingRight: 8, backgroundColor: item.id === "notes" ? "rgba(255,255,255,0.1)" : "transparent", width: "calc(100% - 8px)", margin: "1px 4px" }}>
-              {item.label}
+            <button key={item.key} disabled={item.id === "deleted"}
+              onClick={() => { setNoteQuery(""); setTagFilter(null); setSelId(notes[0]?.id ?? null); }}
+              className="w-full flex items-center gap-2 py-2 text-left rounded-lg disabled:opacity-50"
+              style={{ ...normal, fontSize: 13, paddingLeft: 16, paddingRight: 8, backgroundColor: item.id === "notes" ? "rgba(255,198,47,0.22)" : "transparent", width: "calc(100% - 24px)", margin: "1px 12px" }}>
+              <ToolIcon name="folder" />{item.label}
             </button>
           ))}
           <div className="h-px my-2 mx-4" style={{ backgroundColor: "rgba(255,255,255,0.07)" }} />
           <div className="px-4 pt-1 pb-1" style={{ ...dim, fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>{t("notes.onMyMac")}</div>
-          <button className="w-full flex items-center gap-2 py-1.5 text-left rounded"
-            style={{ ...dim, fontSize: 13, paddingLeft: 16, paddingRight: 8, backgroundColor: "transparent", width: "calc(100% - 8px)", margin: "1px 4px" }}>
+          <button disabled className="w-full flex items-center gap-2 py-1.5 text-left rounded"
+            style={{ ...dim, fontSize: 13, paddingLeft: 16, paddingRight: 8, backgroundColor: "transparent", width: "calc(100% - 24px)", margin: "1px 12px" }}>
             {t("notes.allMyMac")}
           </button>
         </div>
       </div>
 
       {/* Note list */}
-      <div className="flex-shrink-0 flex flex-col overflow-hidden" style={{ width: 245, backgroundColor: "#242424", borderLeft: "1px solid rgba(255,255,255,0.07)" }}>
+      <div className="flex-shrink-0 flex flex-col overflow-hidden" style={{ width: 194, backgroundColor: "rgba(34,33,34,.85)", borderLeft: "1px solid rgba(255,255,255,0.07)" }}>
         <div className="flex flex-col px-5 py-2 flex-shrink-0 gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
           <div className="flex items-center justify-between">
             <span style={{ ...normal, fontSize: 14, fontWeight: 600 }}>{t("notes.title")}</span>
-            <button onClick={createNote} className="flex items-center justify-center w-7 h-7 rounded" style={dim} title={t("notes.newNote")}>
+            <button onClick={createNote} className="flex items-center justify-center w-7 h-7 rounded" style={{color: "#ffce57"}} title={t("notes.newNote")}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                 <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
@@ -544,7 +550,7 @@ export default function Notes(_props: AppComponentProps) {
       </div>
 
       {/* Editor */}
-      <div className="flex-1 flex flex-col overflow-hidden" style={{ backgroundColor: "#1e1e1e" }}>
+      <div className="min-w-0 flex-1 flex flex-col overflow-hidden" style={{ backgroundColor: "#212022" }}>
         {sel ? (
           <>
             {/* Toolbar — format buttons run document.execCommand on the
@@ -631,7 +637,11 @@ export default function Notes(_props: AppComponentProps) {
             />
           </>
         ) : (
-          <div className="flex-1 flex items-center justify-center"><span style={{ ...dim, fontSize: 14 }}>{t("notes.selectNote")}</span></div>
+          <div className="app-empty" style={{ color: "#ffcf58" }}>
+            <AppIcon id="notes" size={58} />
+            <span>{t("notes.selectNote")}</span>
+            <button onClick={createNote}><ToolIcon name="note" />{t("notes.newNote")}</button>
+          </div>
         )}
       </div>
     </div>

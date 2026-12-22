@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useWindowManager } from "@/contexts/WindowManagerContext";
 import type { AppComponentProps } from "@/apps/registry";
 import { useT } from "@/contexts/SystemContext";
 
@@ -25,7 +26,7 @@ import { useT } from "@/contexts/SystemContext";
 
 type Point = { x: number; y: number };
 type Direction = "up" | "down" | "left" | "right";
-type Status = "playing" | "paused" | "over";
+type Status = "ready" | "won" | "playing" | "paused" | "over";
 
 const GRID = 20;          // 20×20 cells
 const TICK_MS = 110;      // game speed — lower is faster
@@ -73,12 +74,22 @@ function loadBest(): number {
 
 export default function Snake(_props: AppComponentProps) {
   const t = useT();
+  const { state } = useWindowManager();
+  const active = state.windowOrder.findLast(id => state.windows.get(id)?.status !== "minimized") === _props.windowId;
   const [snake, setSnake] = useState<Point[]>(() => startSnake());
   const [food, setFood] = useState<Point>(() => randomFreeCell(startSnake()));
   const [direction, setDirection] = useState<Direction>("right");
   const [score, setScore] = useState(0);
   const [best, setBest] = useState(loadBest);
-  const [status, setStatus] = useState<Status>("playing");
+  const [status, setStatus] = useState<Status>("ready");
+  const [wrap, setWrap] = useState(false);
+  const touch = useRef<Point | null>(null);
+  useEffect(() => {
+    const pause = () => setStatus(s => s === "playing" ? "paused" : s);
+    if (!active) pause();
+    window.addEventListener("blur", pause);
+    return () => window.removeEventListener("blur", pause);
+  }, [active]);
 
   // Latest committed direction — the tick uses this to advance the head.
   // Pending direction is what the user pressed since the last tick; the tick
@@ -94,14 +105,14 @@ export default function Snake(_props: AppComponentProps) {
   const foodRef = useRef(food);
   useEffect(() => { foodRef.current = food; }, [food]);
 
-  const newGame = useCallback(() => {
+  const newGame = useCallback((ready = false) => {
     const s = startSnake();
     setSnake(s);
     setFood(randomFreeCell(s));
     setDirection("right");
     pendingDirRef.current = null;
     setScore(0);
-    setStatus("playing");
+    setStatus(ready ? "ready" : "playing");
   }, []);
 
   // Game tick — only runs while status === "playing". Pause / over freezes it.
@@ -124,7 +135,10 @@ export default function Snake(_props: AppComponentProps) {
         const dy = nextDir === "up" ? -1 : nextDir === "down" ? 1 : 0;
         const newHead: Point = { x: head.x + dx, y: head.y + dy };
 
-        // Wall collision.
+        if (wrap) {
+          newHead.x = (newHead.x + GRID) % GRID;
+          newHead.y = (newHead.y + GRID) % GRID;
+        }
         if (newHead.x < 0 || newHead.x >= GRID || newHead.y < 0 || newHead.y >= GRID) {
           setStatus("over");
           return prev;
@@ -153,7 +167,8 @@ export default function Snake(_props: AppComponentProps) {
             });
             return ns;
           });
-          setFood(randomFreeCell(newSnake));
+          if (newSnake.length === GRID * GRID) setStatus("won");
+          else setFood(randomFreeCell(newSnake));
         }
         return newSnake;
       });
@@ -162,12 +177,21 @@ export default function Snake(_props: AppComponentProps) {
     // Intentionally NOT depending on food — food changes go through foodRef
     // so the interval keeps its current cadence instead of being torn down
     // and restarted on every eat.
-  }, [status]);
+  }, [status, wrap]);
+
+  const turn = useCallback((dir: Direction) => {
+    pendingDirRef.current = dir;
+    setStatus(s => s === "ready" ? "playing" : s);
+  }, []);
 
   // Keyboard input — buffer into pendingDirRef so fast double-presses don't
   // get dropped between ticks.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (!active || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable ||
+          e.target.matches("input, textarea, select") || (e.key === " " && e.target.closest("button")))) return;
+      if (document.querySelector(".login-layer, .search-panel")) return;
       const k = e.key.toLowerCase();
       let dir: Direction | null = null;
       if (e.key === "ArrowUp" || k === "w") dir = "up";
@@ -176,184 +200,69 @@ export default function Snake(_props: AppComponentProps) {
       else if (e.key === "ArrowRight" || k === "d") dir = "right";
       else if (k === " " || k === "p") {
         e.preventDefault();
-        setStatus((cur) => cur === "playing" ? "paused" : cur === "paused" ? "playing" : cur);
+        setStatus((cur) => cur === "playing" ? "paused" : cur === "paused" || cur === "ready" ? "playing" : cur);
         return;
       }
       if (dir) {
         e.preventDefault();
-        pendingDirRef.current = dir;
+        turn(dir);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [active, turn]);
 
-  // Memo the snake-cells lookup so the render loop doesn't re-scan the snake
-  // array for every cell of the 20×20 grid.
-  const snakeIndex = useMemo(() => {
-    const m = new Map<string, number>();
-    snake.forEach((seg, i) => m.set(`${seg.x},${seg.y}`, i));
-    return m;
-  }, [snake]);
+  const finished = status === "over" || status === "won";
+  const angle = { right: 0, down: 90, left: 180, up: 270 }[direction];
 
   return (
-    <div
-      className="h-full flex flex-col select-none overflow-hidden"
-      style={{ backgroundColor: "#0f1419", padding: 28, color: "#e6edf3" }}
-    >
-      {/* Header: title + scores + new game */}
-      <div className="flex items-center justify-between mb-4 flex-shrink-0">
-        <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-0.02em" }}>{t("snake.title")}</div>
-        <div className="flex items-center gap-3">
-          <ScorePill label={t("snake.score")} value={score} />
-          <ScorePill label={t("snake.best")} value={best} />
-        </div>
+    <div className="snake-arena">
+      <header>
+        <strong>{t("snake.title")}</strong>
+        <div>{t("snake.score")}<b>{score}</b></div>
+        <div>{t("snake.best")}<b>{best}</b></div>
+      </header>
+      <section>
+        <button disabled={status !== "ready" && !finished} aria-pressed={wrap}
+          onClick={() => setWrap(!wrap)}>{t(wrap ? "snake.wrap" : "snake.classic")}</button>
+        {status === "playing" && <button onClick={() => setStatus("paused")}>{t("game.pause")}</button>}
+        {status !== "ready" && <button onClick={() => newGame(true)}>{t("snake.newGame")}</button>}
+      </section>
+      <div className="snake-stage">
+      <div className="snake-field"
+        onTouchStart={e => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
+        onTouchEnd={e => {
+          if (!touch.current) return;
+          const dx = e.changedTouches[0].clientX - touch.current.x;
+          const dy = e.changedTouches[0].clientY - touch.current.y;
+          touch.current = null;
+          if (Math.max(Math.abs(dx), Math.abs(dy)) < 12) return;
+          turn(Math.abs(dx) > Math.abs(dy) ? dx > 0 ? "right" : "left" : dy > 0 ? "down" : "up");
+        }}>
+        <svg viewBox="0 0 400 400" aria-hidden="true">
+          {snake.map(({ x, y }, i) => (
+            <g key={i} transform={`translate(${x * 20 + 10} ${y * 20 + 10}) rotate(${i ? 0 : angle})`}>
+              <rect x="-9.5" y="-9.5" width="19" height="19" rx={i ? 6 : 8}
+                fill={i ? "#3adcb2" : "#cbff86"} opacity={1 - i / snake.length * .55} />
+              {!i && <><circle cx="4" cy="-4" r="2" /><circle cx="4" cy="4" r="2" /></>}
+            </g>
+          ))}
+          {status !== "won" && <g transform={`translate(${food.x * 20 + 10} ${food.y * 20 + 10})`}>
+            <circle r="8" fill="#ff636e" style={{ filter: "drop-shadow(0 0 7px #ff627699)" }} />
+            <circle cx="-3" cy="-3" r="2" fill="#ffd3bc" />
+            <path d="M0 -6 Q0 -11 7 -10 Q6 -5 0 -6" fill="#aced74"/>
+          </g>}
+        </svg>
+        {status !== "playing" && <div className="snake-prompt">
+          <strong>{t(finished ? status === "won" ? "snake.won" : "snake.gameOver" : status === "ready" ? "snake.goal" : "snake.paused")}</strong>
+          {finished && <span>{t("snake.score")} · {score}</span>}
+          <button onClick={() => finished ? newGame() : setStatus("playing")}>
+            {t(finished ? "snake.tryAgain" : status === "ready" ? "game.start" : "game.resume")}
+          </button>
+        </div>}
       </div>
-
-      <div className="flex items-center justify-between mb-3 flex-shrink-0 text-[12px]">
-        <span style={{ color: "rgba(230, 237, 243, 0.6)" }}>{t("snake.hint")}</span>
-        <button
-          onClick={newGame}
-          style={{
-            background: "#238636",
-            color: "white",
-            fontSize: 13,
-            fontWeight: 600,
-            padding: "6px 14px",
-            borderRadius: 6,
-            border: "none",
-            cursor: "pointer",
-          }}
-        >
-          {t("snake.newGame")}
-        </button>
       </div>
-
-      {/* Board */}
-      <div className="flex-1 flex items-center justify-center">
-        <div
-          style={{
-            position: "relative",
-            background: "#161b22",
-            border: "1px solid #30363d",
-            borderRadius: 8,
-            padding: 4,
-            display: "grid",
-            gridTemplateColumns: `repeat(${GRID}, 1fr)`,
-            gridTemplateRows: `repeat(${GRID}, 1fr)`,
-            gap: 1,
-            width: "min(100%, 420px)",
-            aspectRatio: "1 / 1",
-          }}
-        >
-          {Array.from({ length: GRID * GRID }, (_, i) => {
-            const x = i % GRID;
-            const y = Math.floor(i / GRID);
-            const idx = snakeIndex.get(`${x},${y}`);
-            const isSnake = idx !== undefined;
-            const isHead = idx === 0;
-            const isFood = food.x === x && food.y === y;
-            let bg = "transparent";
-            if (isHead)      bg = "#3fb950";
-            else if (isSnake) bg = "#238636";
-            else if (isFood)  bg = "#f85149";
-            return (
-              <div
-                key={i}
-                style={{
-                  background: bg,
-                  borderRadius: isHead ? 4 : isSnake ? 2 : isFood ? "50%" : 0,
-                  transition: "background 0.06s linear",
-                }}
-              />
-            );
-          })}
-
-          {status === "paused" && (
-            <Overlay title={t("snake.paused")} subtitle={t("snake.pauseHint")} />
-          )}
-          {status === "over" && (
-            <Overlay
-              title={t("snake.gameOver")}
-              cta={t("snake.tryAgain")}
-              onCta={newGame}
-            />
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ScorePill({ label, value }: { label: string; value: number }) {
-  return (
-    <div
-      style={{
-        background: "#21262d",
-        color: "#e6edf3",
-        padding: "6px 14px",
-        borderRadius: 6,
-        minWidth: 70,
-        textAlign: "center",
-        border: "1px solid #30363d",
-      }}
-    >
-      <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", opacity: 0.6 }}>
-        {label.toUpperCase()}
-      </div>
-      <div style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.1 }}>{value}</div>
-    </div>
-  );
-}
-
-function Overlay({
-  title,
-  subtitle,
-  cta,
-  onCta,
-}: {
-  title: string;
-  subtitle?: string;
-  cta?: string;
-  onCta?: () => void;
-}) {
-  return (
-    <div
-      style={{
-        position: "absolute",
-        inset: 0,
-        background: "rgba(15, 20, 25, 0.85)",
-        backdropFilter: "blur(3px)",
-        borderRadius: 8,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 12,
-      }}
-    >
-      <div style={{ fontSize: 32, fontWeight: 800, color: "#e6edf3" }}>{title}</div>
-      {subtitle && (
-        <div style={{ fontSize: 13, color: "rgba(230, 237, 243, 0.6)" }}>{subtitle}</div>
-      )}
-      {cta && onCta && (
-        <button
-          onClick={onCta}
-          style={{
-            background: "#238636",
-            color: "white",
-            fontSize: 14,
-            fontWeight: 600,
-            padding: "10px 20px",
-            borderRadius: 6,
-            border: "none",
-            cursor: "pointer",
-            marginTop: 6,
-          }}
-        >
-          {cta}
-        </button>
-      )}
+      <small>{t("snake.hint")}</small>
     </div>
   );
 }

@@ -438,6 +438,7 @@ function PlaceholderPane({ pane }: { pane: Pane }) {
 
 export default function Settings(_props: AppComponentProps) {
   const t = useT();
+  const [query, setQuery] = useState("");
   const [sel, setSel] = useState<PaneId>("general");
 
   const panes: Pane[] = [
@@ -462,20 +463,27 @@ export default function Settings(_props: AppComponentProps) {
     { id: "lockScreen", labelKey: "settings.lockScreen", color: "#111", glyph: glyphs.lockScreen },
   ];
 
+  const matches = panes.filter(p => t(p.labelKey).toLowerCase().includes(query.trim().toLowerCase()));
   const selected = panes.find(p => p.id === sel) ?? panes[0];
 
   return (
-    <div className="flex h-full overflow-hidden" style={{ backgroundColor: "#242426", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
-      <aside className="flex-shrink-0 overflow-y-auto pt-4 pb-5" style={{ width: 274, backgroundColor: "#1f1f21", borderRight: "1px solid rgba(255,255,255,0.11)" }}>
+    <div className="flex h-full overflow-hidden" style={{ backgroundColor: "rgba(29,32,42,.84)", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
+      <aside className="flex-shrink-0 overflow-y-auto pt-4 pb-5" style={{ width: 252, backgroundColor: "rgba(10,18,34,.45)", borderRight: "1px solid rgba(255,255,255,0.11)" }}>
         <div className="px-5 pb-4">
           <div className="h-10 flex items-center gap-3 px-4 rounded-full" style={{ backgroundColor: "rgba(255,255,255,0.08)" }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7.5" /><path d="M20 20l-3.8-3.8" /></svg>
-            <span style={{ ...dim, fontSize: 17, fontWeight: 500 }}>{t("settings.search")}</span>
+            <input type="search" aria-label={t("settings.search")} placeholder={t("settings.search")}
+              className="min-w-0 w-full text-[14px] text-white placeholder:text-white/65"
+              value={query} onChange={e => setQuery(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === "Escape") setQuery("");
+                if (e.key === "Enter" && matches.length) setSel(matches[0].id);
+              }} />
           </div>
         </div>
 
-        <div className="flex items-center gap-4 pl-8 pr-6 pb-6">
-          <div className="flex items-center justify-center flex-shrink-0" style={{ width: 52, height: 52, borderRadius: "50%", background: "#f0f0f2", fontSize: 31 }}>
+        <div className="flex items-center gap-3 px-5 pb-5">
+          <div className="flex items-center justify-center flex-shrink-0" style={{ width: 52, height: 52, borderRadius: "50%", background: "linear-gradient(145deg,#82d9ff,#4552c8)", color: "white", fontSize: 20, fontWeight: 700 }}>
             K4
           </div>
           <div className="min-w-0">
@@ -484,14 +492,15 @@ export default function Settings(_props: AppComponentProps) {
           </div>
         </div>
 
-        <div className="pl-8 pr-4">
-          {panes.map(p => {
+        <div className="px-3">
+          {!matches.length && <p className="px-3 text-sm text-white/70">{t("settings.noMatches")}</p>}
+          {matches.map(p => {
             const active = sel === p.id;
             return (
               <div key={p.id}>
                 <button
                   type="button"
-                  onClick={() => setSel(p.id)}
+                  onClick={() => setSel(p.id)} aria-pressed={active} title={t(p.labelKey)}
                   className="w-full flex items-center gap-3 rounded-[12px] px-3 text-left"
                   style={{
                     height: 42,
@@ -504,7 +513,7 @@ export default function Settings(_props: AppComponentProps) {
                   <IconTile color={p.color}>{p.glyph}</IconTile>
                   <span className="truncate">{t(p.labelKey)}</span>
                 </button>
-                {p.groupAfter && <div style={{ height: 18 }} />}
+                {!query && p.groupAfter && <div style={{ height: 18 }} />}
               </div>
             );
           })}

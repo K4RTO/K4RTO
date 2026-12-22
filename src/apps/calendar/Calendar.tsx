@@ -1,5 +1,7 @@
 "use client";
 
+import { ToolIcon } from "@/components/shared/AppIcon";
+
 import { useState, useEffect, useMemo, useRef } from "react";
 import type { AppComponentProps } from "@/apps/registry";
 import { useT, useSystem } from "@/contexts/SystemContext";
@@ -158,15 +160,15 @@ export default function Calendar(_props: AppComponentProps) {
     : new Date().toLocaleDateString(dateLocale, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
 
   return (
-    <div className="h-full flex flex-col overflow-hidden" style={{ backgroundColor: "#1c1c1e", color: "white", animation: "fadeIn 0.2s ease" }}>
+    <div className="h-full flex flex-col overflow-hidden" style={{ backgroundColor: "rgba(24,25,35,.85)", color: "white", animation: "fadeIn 0.2s ease" }}>
       <div className="flex flex-1 overflow-hidden">
         {/* Sidebar */}
-        <div className="flex-shrink-0 flex flex-col p-3 gap-3 overflow-y-auto" style={{ width: 180, backgroundColor: "#2c2c2e", borderRight: "1px solid rgba(255,255,255,0.08)" }}>
+        <div className="flex-shrink-0 flex flex-col p-3 gap-3 overflow-y-auto" style={{ width: 190, backgroundColor: "rgba(96,91,124,.21)", borderRight: "1px solid rgba(255,255,255,0.08)" }}>
           {/* Mini header */}
           <div className="flex items-center justify-between">
-            <button onClick={prevMini} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.45)", cursor: "pointer", fontSize: 16, padding: "0 4px" }}>&#8249;</button>
+            <button onClick={prevMini} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.45)", cursor: "pointer", fontSize: 16, padding: "0 4px" }}><ToolIcon name="back" /></button>
             <span style={{ fontSize: 12, fontWeight: 600, color: "rgba(255,255,255,0.8)" }}>{MONTHS_S[mm]} {my}</span>
-            <button onClick={nextMini} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.45)", cursor: "pointer", fontSize: 16, padding: "0 4px" }}>&#8250;</button>
+            <button onClick={nextMini} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.45)", cursor: "pointer", fontSize: 16, padding: "0 4px" }}><ToolIcon name="forward" /></button>
           </div>
           {/* Mini weekday */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)" }}>
@@ -289,10 +291,10 @@ export default function Calendar(_props: AppComponentProps) {
         {/* Main area */}
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Header */}
-          <div className="flex items-center gap-3 px-5 py-3 flex-shrink-0" style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
-            <button onClick={prevM} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.5)", cursor: "pointer", fontSize: 22, padding: "0 4px" }}>&#8249;</button>
+          <div className="month-navigation flex items-center gap-3 px-5 py-3 flex-shrink-0" style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+            <button aria-label={t("menu.go.back")} onClick={prevM} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.5)", cursor: "pointer", fontSize: 22, padding: "0 4px" }}><ToolIcon name="back" /></button>
             <h2 style={{ fontSize: 18, fontWeight: 700, minWidth: 210 }}>{MONTHS[vm]} {vy}</h2>
-            <button onClick={nextM} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.5)", cursor: "pointer", fontSize: 22, padding: "0 4px" }}>&#8250;</button>
+            <button aria-label={t("menu.go.forward")} onClick={nextM} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.5)", cursor: "pointer", fontSize: 22, padding: "0 4px" }}><ToolIcon name="forward" /></button>
           </div>
           {/* Weekday headers */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", padding: "6px 16px 0" }}>
@@ -305,7 +307,7 @@ export default function Calendar(_props: AppComponentProps) {
               const k = dateKey(c.year, c.month, c.day);
               const dayEvents = eventsByDay.get(k) ?? [];
               return (
-                <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "stretch", padding: "4px 4px 4px 4px", borderTop: "1px solid rgba(255,255,255,0.06)", minHeight: 0, overflow: "hidden" }}>
+                <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "stretch", padding: 4, borderRadius: 9, background: isSel(c) ? "#357ff52b" : c.current ? "#ffffff09" : "transparent", minHeight: 0, overflow: "hidden" }}>
                   <div style={{ display: "flex", justifyContent: "flex-end" }}>
                     <DayDot c={c} size={30} />
                   </div>
@@ -339,7 +341,7 @@ export default function Calendar(_props: AppComponentProps) {
 
       {/* Status bar — total events overall (not just current month) so users
        *  always know they have data, even when navigating to empty months. */}
-      <div style={{ borderTop: "1px solid rgba(255,255,255,0.08)", padding: "6px 16px", fontSize: 12, color: "rgba(255,255,255,0.4)", display: "flex", justifyContent: "space-between", backgroundColor: "#1c1c1e", flexShrink: 0 }}>
+      <div style={{ borderTop: "1px solid rgba(255,255,255,0.08)", padding: "6px 16px", fontSize: 12, color: "rgba(255,255,255,0.4)", display: "flex", justifyContent: "space-between", backgroundColor: "rgba(20,24,40,.42)", flexShrink: 0 }}>
         <span>{selStr}</span>
         <span>{events.length === 0 ? t("cal.noEvents") : t("cal.eventCount", { n: String(events.length) })}</span>
       </div>

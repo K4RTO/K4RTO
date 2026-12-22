@@ -440,8 +440,8 @@ function StartPage({ onNavigate, recents, onClearHistory, userBookmarks, onRemov
   };
 
   return (
-    <div className="flex flex-col h-full overflow-auto" style={{ padding: "48px 64px" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 40 }}>
+    <div className="safari-start flex flex-col h-full overflow-auto" style={{ padding: "clamp(24px, 5cqw, 56px) clamp(24px, 7cqw, 88px)" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 28 }}>
         <div style={{ fontSize: 30, fontWeight: 700, color: "rgba(255,255,255,0.92)", letterSpacing: "-0.02em" }}>
           {t("browser.startTitle")}
         </div>
@@ -458,12 +458,12 @@ function StartPage({ onNavigate, recents, onClearHistory, userBookmarks, onRemov
 
       {/* Favorites */}
       <div style={sectionTitle}>{t("browser.favorites")}</div>
-      <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(112px, 1fr))", marginBottom: 44 }}>
+      <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(112px, 1fr))", marginBottom: 30 }}>
         {PERSONAL_BOOKMARKS.map(bm => (
           <button
             key={bm.id}
             onClick={() => handleClick(bm)}
-            className="flex flex-col items-center gap-2.5 p-4 rounded-2xl"
+            className="safari-favorite flex flex-col items-center gap-2.5 p-4 rounded-2xl"
             style={{
               backgroundColor: "rgba(255,255,255,0.035)",
               border: "0.5px solid rgba(255,255,255,0.06)",
@@ -1122,7 +1122,7 @@ export default function Browser(_props: AppComponentProps) {
   });
 
   return (
-    <div className="flex flex-col h-full" style={{ backgroundColor: "#1c1c1e", color: "rgba(255,255,255,0.85)" }}>
+    <div className="flex flex-col h-full" style={{ backgroundColor: "rgba(21,25,42,.65)", color: "rgba(255,255,255,0.9)" }}>
       {/* ── Tab bar ───────────────────────────────────────────────────── */}
       <div
         className="glass-surface glass-thin flex items-center gap-1 pl-2 pr-1 flex-shrink-0 overflow-x-auto"
@@ -1200,10 +1200,10 @@ export default function Browser(_props: AppComponentProps) {
 
       {/* ── Chrome bar ────────────────────────────────────────────────── */}
       <div
-        className="flex items-center gap-1.5 px-5 flex-shrink-0"
+        className="safari-bar flex items-center gap-1.5 px-4 flex-shrink-0"
         style={{
-          height: 46,
-          backgroundColor: "rgba(0,0,0,0.15)",
+          height: 50,
+          backgroundColor: "rgba(10,20,40,0.4)",
           borderBottom: "0.5px solid rgba(255,255,255,0.06)",
         }}
       >

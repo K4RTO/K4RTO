@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import { useProcesses } from "@/contexts/ProcessContext";
 import { useT } from "@/contexts/SystemContext";
+import { AppIcon } from "@/components/shared/AppIcon";
 import { getApp } from "@/apps/registry";
 import type { WindowState } from "@/lib/window/types";
 
@@ -376,15 +377,16 @@ export function Window({
           onMinimize={handleMinimize}
           onMaximize={handleMaximize}
         />
-        <span className="flex-1 text-center text-[13px] font-semibold truncate pointer-events-none">
-          {displayTitle}
-        </span>
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-2 px-2 text-[13px] font-semibold pointer-events-none">
+          <AppIcon id={windowState.appId} size={18} />
+          <span className="truncate">{displayTitle}</span>
+        </div>
         <div className="w-[52px]" />
       </div>
 
       {/* Content area — transparent canvas; individual apps paint their own glass */}
       <div
-        className="relative flex-1 overflow-auto"
+        className="app-viewport relative flex-1 overflow-auto"
         style={{
           backgroundColor: "transparent",
           height: `calc(100% - 38px)`,

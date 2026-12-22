@@ -1,5 +1,7 @@
 "use client";
 
+import { ToolIcon } from "@/components/shared/AppIcon";
+
 import { useState, useRef, useEffect, useCallback } from "react";
 import type { AppComponentProps } from "@/apps/registry";
 import { useFileSystemOptional } from "@/contexts/FileSystemContext";
@@ -349,16 +351,19 @@ export default function Terminal({ windowId, processId: _pid, meta }: AppCompone
   return (
     <div
       className="h-full flex flex-col font-mono text-[13px] leading-5 cursor-text select-text"
-      style={{ backgroundColor: COLORS.bg, color: COLORS.text, animation: "fadeIn 0.2s ease" }}
+      style={{ background: "linear-gradient(140deg, #0a1e25ed, #0c0f1cea)", color: COLORS.text, animation: "fadeIn 0.2s ease" }}
       onClick={() => inputRef.current?.focus()}
     >
-      <div ref={scrollRef} className="flex-1 overflow-y-auto p-4">
+      <div className="flex items-center gap-2 border-b border-white/10 px-5 py-2 text-xs text-emerald-200">
+        <ToolIcon name="terminal" /><span className="truncate">{shorten(cwd)}</span>
+      </div>
+      <div ref={scrollRef} className="flex-1 overflow-y-auto p-5 [overflow-wrap:anywhere]">
         {lines.map((line, i) => (
           <div key={i} className="whitespace-pre-wrap min-h-[1.25rem]">
             {line.segs.map((s, j) => <span key={j} style={{ color: s.color ?? COLORS.text }}>{s.text}</span>)}
           </div>
         ))}
-        <form onSubmit={submit} className="flex items-center">
+        <form onSubmit={submit} className="flex flex-wrap items-center gap-x-1 mt-1">
           {promptSegs(shorten(cwd)).map((s, i) => (
             <span key={i} style={{ color: s.color ?? COLORS.text }}>{s.text}</span>
           ))}
@@ -369,7 +374,7 @@ export default function Terminal({ windowId, processId: _pid, meta }: AppCompone
             onChange={e => setInput(e.target.value)}
             onKeyDown={keyDown}
             disabled={busy}
-            className="flex-1 bg-transparent outline-none border-none text-[13px] font-mono"
+            className="flex-1 min-w-16 bg-transparent outline-none border-none text-[13px] font-mono"
             style={{ color: COLORS.text, caretColor: COLORS.prompt }}
             autoFocus
             spellCheck={false}
