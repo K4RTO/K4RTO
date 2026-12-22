@@ -44,7 +44,7 @@ export function LoginScreen({ onOpening, onUnlock }: LoginScreenProps) {
 
   useEffect(() => {
     if (!closing) return;
-    const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 120 : 400;
+    const duration = document.documentElement.dataset.reduceMotion === "true" || matchMedia("(prefers-reduced-motion: reduce)").matches ? 120 : 400;
     const timer = window.setTimeout(onUnlock, duration);
     return () => window.clearTimeout(timer);
   }, [closing, onUnlock]);

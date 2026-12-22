@@ -8,7 +8,7 @@ import { useSystem, useT } from "@/contexts/SystemContext";
 import { VibeVisualizer } from "./VibeVisualizer";
 
 // Replace with your Spotify playlist/album/artist ID
-const DEFAULT_PLAYLIST_ID = "1koxgvj1npSj4a97JY91Y2";
+const DEFAULT_PLAYLIST_ID = "2TxYMRU5iU2rzWaYqz9yh2";
 
 type VizMode = "off" | "bars" | "wave";
 
@@ -73,6 +73,9 @@ export default function Music({ windowId }: AppComponentProps) {
     setAnalyser(null);
     setCaptureState("idle");
   }, []);
+
+  const minimized = state.windows.get(windowId)?.status === "minimized";
+  useEffect(() => { if (minimized) stopCapture(); }, [minimized,stopCapture]);
 
   const startCapture = useCallback(async () => {
     // Feature detect — Firefox stable lacks tab-audio capture; Safari only
@@ -151,11 +154,13 @@ export default function Music({ windowId }: AppComponentProps) {
 
   return (
     <div data-library={library} data-viz={vizMode} className="flex flex-col w-full h-full bg-black overflow-y-auto">
-      <div className="flex items-center justify-between px-3 py-1 text-xs text-white/80">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs text-white/80">
         <button aria-expanded={library} onClick={() => setLibrary(v => !v)}>{library ? "▾" : "▸"} {zh ? "资料库" : "Library"}</button>
+        <a className="hover:underline" target="_blank" rel="noopener noreferrer" href="https://accounts.spotify.com/login">{zh ? "登录 Spotify ↗" : "Log in ↗"}</a>
+        <button title={zh ? "登录后重新加载播放器" : "Reload player after login"} onClick={() => { setLoading(true); setPlayerVersion(n => n + 1); }}>{zh ? "重载" : "Reload"}</button>
         <a href={link} target="_blank" rel="noopener noreferrer" className="text-emerald-300 hover:underline"
           title={zh ? "曲目可能仅支持试听，在 Spotify 打开歌单" : "Playback may be limited to previews. Open playlist in Spotify"}>
-          {loading ? (zh ? "载入中…" : "Loading…") : (zh ? "试听 ↗" : "Preview ↗")}
+          {loading && "… "}{zh ? "打开歌单 ↗" : "Open playlist ↗"}
         </a>
         {vizMode !== "off" && <label className="flex items-center gap-2">{zh ? "频谱颜色" : "Visualizer color"}
           <input type="color" className="h-5 w-6" value={tint} onChange={e => setTint(e.target.value)} />
@@ -169,7 +174,7 @@ export default function Music({ windowId }: AppComponentProps) {
         className="flex-1 min-h-0"
         width="100%"
         allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-        loading="lazy"
+        loading="eager"
         style={{ display: "block", border: "none", minHeight: 352 }}
       />
       {/* Visualizer strip below the Spotify embed.
@@ -228,7 +233,7 @@ export default function Music({ windowId }: AppComponentProps) {
             </div>
           </div>
 
-          <VibeVisualizer tint={tint} mode={vizMode} height={36} analyser={analyser} />
+          {!minimized && <VibeVisualizer tint={tint} mode={vizMode} height={36} analyser={analyser} />}
           <span
             className="block text-center"
             style={{

@@ -17,6 +17,7 @@ import { useAppMenuListener } from "@/lib/menubar/appMenu";
 type LangText = string | { en: string; zh: string };
 
 interface Note {
+  deletedAt?: number;
   id: string;
   title: LangText;
   content: LangText;
@@ -256,6 +257,8 @@ export default function Notes({ windowId }: AppComponentProps) {
   const [notes, setNotes] = useState<Note[]>(SAMPLES);
   // No default selection — preset notes were removed; the user is expected
   // to either start typing a new note or pick one from the (initially empty) list.
+  const trashDialog = useRef<HTMLDialogElement>(null);
+  const [deleted,setDeleted] = useState<Note[]>([]);
   const [selId, setSelId] = useState<string | null>(null);
   // Ref passed to RichEditor so the FormatToolbar can run execCommand against
   // the right element. Reset implicitly when the editor remounts (note switch).
@@ -291,7 +294,8 @@ export default function Notes({ windowId }: AppComponentProps) {
     const loaded: Note[] = [];
     entries.forEach(e => { try { const r = fs.readFile(e.path); if (r) loaded.push(JSON.parse(r) as Note); } catch {} });
     // Merge: replace stale sample notes with the latest hard-coded version
-    const merged = loaded.map(n => sampleIds.has(n.id) ? (SAMPLES.find(s => s.id === n.id) ?? n) : n);
+    setDeleted(loaded.filter(n=>n.deletedAt));
+    const merged = loaded.filter(n=>!n.deletedAt).map(n => sampleIds.has(n.id) ? (SAMPLES.find(s => s.id === n.id) ?? n) : n);
     // Add samples that weren't on disk
     for (const sample of SAMPLES) if (!merged.find(n => n.id === sample.id)) merged.push(sample);
     if (merged.length > 0) { merged.sort((a, b) => b.modifiedAt - a.modifiedAt); setNotes(merged); setSelId(merged[0].id); }
@@ -332,8 +336,6 @@ export default function Notes({ windowId }: AppComponentProps) {
   const createNote = () => insertNote();
 
   const deleteCurrentNote = useCallback(() => {
-    // Snapshot selId at call time so the fs.remove path and the setNotes
-    // callback both operate on the same id, even if selId changes mid-update.
     const id = selId;
     if (!id) return;
     // Pinned portfolio samples can't be deleted — surface a brief alert so the
@@ -345,14 +347,16 @@ export default function Notes({ windowId }: AppComponentProps) {
       }
       return;
     }
-    if (!window.confirm(lang === "zh" ? "永久删除这条备忘录？" : "Permanently delete this note?")) return;
-    if (fs) fs.remove(`${VFS_BASE}/${id}.json`);
+    if (!note || !window.confirm(lang === "zh" ? "移到最近删除？" : "Move to Recently Deleted?")) return;
+    const archived = {...note,deletedAt:Date.now()};
+    persist(archived);
+    setDeleted(old=>[archived,...old]);
     setNotes(prev => {
       const next = prev.filter(n => n.id !== id);
       setSelId(next[0]?.id ?? null);
       return next;
     });
-  }, [selId, fs, notes, lang]);
+  }, [selId, persist, notes, lang]);
 
   useAppMenuListener("notes", (detail) => {
     switch (detail.type) {
@@ -438,9 +442,21 @@ export default function Notes({ windowId }: AppComponentProps) {
       <div className="flex-shrink-0 flex flex-col overflow-y-auto" style={{ width: 155, backgroundColor: "rgba(32,27,22,.62)" }}>
         <div className="pt-3 pb-2">
           <div className="px-4 pt-2 pb-1" style={{ ...dim, fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>{t("notes.iCloud")}</div>
+          <dialog ref={trashDialog} className="app-reference app-picker">
+            <form method="dialog"><button className="float-right" aria-label={t("menu.file.closeWindow")}>×</button></form>
+            <strong>{t("notes.recentlyDeleted")} · {deleted.length}</strong>
+            {deleted.map(n=><button key={n.id} onClick={()=>{
+              const restored={...n,deletedAt:undefined,modifiedAt:Date.now()};
+              persist(restored);
+              setDeleted(old=>old.filter(item=>item.id!==n.id));
+              setNotes(old=>[restored,...old]);
+              setNoteQuery("");setTagFilter(null);setLocalOnly(false);setSelId(n.id);
+              trashDialog.current?.close();
+            }}>{lang==="zh"?"恢复":"Restore"} · {readLang(n.title,lang)}</button>)}
+          </dialog>
           {[{ key: "notes-item", label: t("notes.notes"), id: "notes" }, { key: "deleted-item", label: t("notes.recentlyDeleted"), id: "deleted" }].map(item => (
-            <button key={item.key} disabled={item.id === "deleted"}
-              onClick={() => { setLocalOnly(false); setNoteQuery(""); setTagFilter(null); setSelId(notes[0]?.id ?? null); }}
+            <button key={item.key}
+              onClick={() => { if(item.id==="deleted"){trashDialog.current?.showModal();return;} setLocalOnly(false); setNoteQuery(""); setTagFilter(null); setSelId(notes[0]?.id ?? null); }}
               className="w-full flex items-center gap-2 py-2 text-left rounded-lg disabled:opacity-50"
               style={{ ...normal, fontSize: 13, paddingLeft: 16, paddingRight: 8, backgroundColor: item.id === "notes" && !localOnly ? "rgba(255,198,47,0.22)" : "transparent", width: "calc(100% - 24px)", margin: "1px 12px" }}>
               <ToolIcon name="folder" />{item.label}

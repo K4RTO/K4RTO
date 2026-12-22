@@ -1,13 +1,13 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { MenuBar } from "@/components/menubar/MenuBar";
 import { Dock } from "@/components/dock/Dock";
 import { Window } from "@/components/window/Window";
 import { Wallpaper } from "@/components/desktop/Wallpaper";
 import { DesktopGrid } from "@/components/desktop/DesktopGrid";
 import { DesktopWidgets } from "@/components/desktop/DesktopWidgets";
-import { Spotlight } from "@/components/menubar/Spotlight";
+const Spotlight = lazy(() => import("@/components/menubar/Spotlight").then(m => ({default: m.Spotlight})));
 import {
   WindowManagerProvider,
   useWindowManager,
@@ -16,10 +16,10 @@ import { ProcessProvider, useProcesses } from "@/contexts/ProcessContext";
 import { FileSystemProvider } from "@/contexts/FileSystemContext";
 import { SystemProvider, useSystem, useT } from "@/contexts/SystemContext";
 import { getApp } from "@/apps/registry";
-import { AboutThisMac } from "@/components/desktop/AboutThisMac";
+const AboutThisMac = lazy(() => import("@/components/desktop/AboutThisMac").then(m => ({default: m.AboutThisMac})));
 import { LoginScreen } from "@/components/desktop/LoginScreen";
-import { Launchpad } from "@/components/desktop/Launchpad";
-import { MissionControl } from "@/components/desktop/MissionControl";
+const Launchpad = lazy(() => import("@/components/desktop/Launchpad").then(m => ({default: m.Launchpad})));
+const MissionControl = lazy(() => import("@/components/desktop/MissionControl").then(m => ({default: m.MissionControl})));
 
 const LOGIN_SESSION_KEY = "k4rto_unlocked";
 const FIRST_SCREEN_SESSION_KEY = "k4rto_first_screen_ready";
@@ -37,8 +37,13 @@ function LoadingSpinner() {
 
 function DesktopContent() {
   const { state, dispatch, closeWindow } = useWindowManager();
-  const { launch, kill, getProcessByWindowId } = useProcesses();
-  const { lang, setLang } = useSystem();
+  const { launch: startApp, kill, getProcessByWindowId } = useProcesses();
+  const launch = useCallback((appId:string,meta?:Record<string,string>)=>{
+    const id = startApp(appId,meta);
+    if (id && state.windows.get(id)?.status==="minimized") dispatch({type:"RESTORE_WINDOW",id});
+    return id;
+  },[startApp,state.windows,dispatch]);
+  const { lang, setLang, prefs } = useSystem();
   const t = useT();
   const [spotlightOpen, setSpotlightOpen] = useState(false);
   const [launchpadOpen, setLaunchpadOpen] = useState(false);
@@ -92,7 +97,7 @@ function DesktopContent() {
   const finderStarted = useRef(false);
   useEffect(() => {
     if (locked || finderStarted.current || state.windowOrder.length > 0) return;
-    if (window.innerWidth < 1280) return;
+    if (!prefs.autoFinder || window.innerWidth < 1280) return;
     try {
       if (sessionStorage.getItem(FIRST_SCREEN_SESSION_KEY) === "1") return;
     } catch {
@@ -104,7 +109,7 @@ function DesktopContent() {
       launch("finder", { initialPath: "/Users/guest/K4RTO" });
     }, 260);
     return () => window.clearTimeout(timer);
-  }, [launch, locked, state.windowOrder.length]);
+  }, [launch, locked, state.windowOrder.length, prefs.autoFinder]);
 
   const focusedWindowId = state.windowOrder.findLast(id => state.windows.get(id)?.status !== "minimized");
   const focusedProcess = focusedWindowId
@@ -120,6 +125,17 @@ function DesktopContent() {
     ? t(`dock.${activeAppId}`) || focusedApp?.name || "Finder"
     : t("dock.finder");
 
+  useEffect(()=>{
+    function about(){ setShowAboutThisMac(true); }
+    function visibility(){ if (prefs.lockOnHide && document.hidden && !locked) lock(); }
+    window.addEventListener("desktopAbout",about);
+    document.addEventListener("visibilitychange",visibility);
+    return ()=>{window.removeEventListener("desktopAbout",about);document.removeEventListener("visibilitychange",visibility);};
+  },[prefs.lockOnHide,locked,lock]);
+  useEffect(()=>{
+    if (locked || !prefs.autoFinder || window.innerWidth < 1280) return;
+    if (!finderStarted.current) void import("@/apps/finder/Finder").catch(()=>{});
+  },[locked,prefs.autoFinder]);
   // Keyboard shortcuts
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -150,13 +166,13 @@ function DesktopContent() {
         setMissionControlOpen((open) => open ? open : true);
         return;
       }
-      if (e.metaKey && (e.key === " ")) {
+      if (document.documentElement.dataset.spotlightKeys !== "false" && e.metaKey && (e.key === " ")) {
         e.preventDefault();
         setSpotlightOpen(v => !v);
         return;
       }
       if (launchpadOpen || spotlightOpen || missionControlOpen || showAboutThisMac || powerState !== null ||
-          document.querySelector(".menu-list,[role=dialog]")) return;
+          document.querySelector(".menu-list,.window-glass-frame[data-front=true] [role=dialog]")) return;
       // Window snap shortcuts: Ctrl+Alt+Arrow snaps the focused window to a
       // half / full / restored position. Matches the macOS "Move Window to
       // Left/Right Side" menu entries (which on real macOS use Ctrl+Opt+arrow
@@ -193,7 +209,8 @@ function DesktopContent() {
       if (!e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || document.querySelector(".search-panel")) return;
       if (focusedProcess?.appId !== "safari" && (e.key === "w" || e.key === "W")) {
         e.preventDefault();
-        if (focusedWindowId) closeWindow(focusedWindowId);
+        if (focusedProcess) kill(focusedProcess.id);
+        else if (focusedWindowId) closeWindow(focusedWindowId);
       }
       if (e.key === "q" || e.key === "Q") {
         e.preventDefault();
@@ -211,6 +228,7 @@ function DesktopContent() {
       {screen !== "initial" && (
         <div inert={locked} className={screen === "locked" ? "invisible" : "contents"}>
           <MenuBar
+            onRecentApp={launch}
             activeAppName={activeAppName}
             activeAppId={activeAppId}
             inputMethod={lang}
@@ -261,7 +279,7 @@ function DesktopContent() {
 
           {/* Desktop icons + right-click */}
           <DesktopGrid onLaunchApp={launch} />
-          <DesktopWidgets />
+          {prefs.widgets && !prefs.focus && <DesktopWidgets />}
 
           {/* Window Layer */}
           {Array.from(state.windows.values()).map((ws) => {
@@ -297,6 +315,7 @@ function DesktopContent() {
           />
 
           {/* About This Mac */}
+          <Suspense fallback={null}>
           {showAboutThisMac && (
             <AboutThisMac onClose={() => setShowAboutThisMac(false)} />
           )}
@@ -320,6 +339,7 @@ function DesktopContent() {
           {missionControlOpen && (
             <MissionControl onClose={() => setMissionControlOpen(false)} />
           )}
+          </Suspense>
         </div>
       )}
 

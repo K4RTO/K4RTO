@@ -3,7 +3,9 @@
 import { useCallback, useId, useState } from "react";
 import Image from "next/image";
 import { ContextMenu, type MenuItem } from "@/components/shared/ContextMenu";
-import { useT } from "@/contexts/SystemContext";
+import { useProcesses } from "@/contexts/ProcessContext";
+import { useWindowManager } from "@/contexts/WindowManagerContext";
+import { useT, useSystem } from "@/contexts/SystemContext";
 import { useFileSystemOptional } from "@/contexts/FileSystemContext";
 import { withBase } from "@/lib/paths";
 
@@ -185,11 +187,22 @@ interface CtxState { x: number; y: number; items: MenuItem[] }
 
 export function DesktopGrid({ onLaunchApp }: { onLaunchApp?: (appId: string, meta?: Record<string, string>) => void }) {
   const t = useT();
+  const zh = useSystem().lang === "zh";
+  const {getProcessesByAppId} = useProcesses();
+  const wm = useWindowManager();
+  function existing(app:string) {
+    const candidates = getProcessesByAppId(app).filter(p=>wm.state.windows.has(p.windowId));
+    const top = wm.state.windowOrder.findLast(id=>wm.state.windows.get(id)?.appId===app && wm.state.windows.get(id)?.status!=="minimized");
+    const prev = candidates.find(p=>p.windowId===top) ?? candidates.at(-1);
+    if (prev && !top) wm.dispatch({type:"RESTORE_WINDOW",id:prev.windowId});
+    return prev;
+  }
+  const info = (path:string) => window.alert((path === "/" ? "Macintosh HD" : path) + "\n" + (fs?.readDir(path).filter(e=>!e.name.startsWith(".")).length ?? 0) + (zh ? " 个项目" : " items"));
   const fs = useFileSystemOptional();
   const [selected, setSelected] = useState<string | null>(null);
   const [ctx, setCtx] = useState<CtxState | null>(null);
 
-  const openFinder = useCallback(() => onLaunchApp?.("finder"), [onLaunchApp]);
+  const openFinder = useCallback(() => onLaunchApp?.("finder",{initialPath:"/"}), [onLaunchApp]);
 
   // Read VFS Desktop dir. Hide dot-files (matches Finder convention) and the
   // Trash + system entries that shouldn't appear as user-facing icons.
@@ -221,19 +234,27 @@ export function DesktopGrid({ onLaunchApp }: { onLaunchApp?: (appId: string, met
       fs.mkdir(path);
       setSelected(path);
     } },
-    { label: t("desktop.ctx.getInfo"), disabled: true },
+    { label: t("desktop.ctx.getInfo"), action:()=>info("/Users/guest/Desktop") },
     { separator: true },
-    { label: t("desktop.ctx.changeWallpaper"), disabled: true },
+    { label: t("desktop.ctx.changeWallpaper"), action:()=>{
+      const prev = existing("settings");
+      onLaunchApp?.("settings",{pane:"wallpaper"});
+      if (prev) window.dispatchEvent(new CustomEvent("openWallpaper",{detail:prev.windowId}));
+    } },
     { separator: true },
     { label: t("desktop.ctx.sortBy"), action: () => setAscending(v => !v) },
-    { label: t("desktop.ctx.cleanUp"), disabled: true },
+    { label: t("desktop.ctx.cleanUp"), disabled: ascending && !selected, action:()=>{setAscending(true);setSelected(null);} },
   ];
 
   const hdItems: MenuItem[] = [
     { label: t("desktop.hd.open"), action: openFinder },
-    { label: t("desktop.hd.openInNewTab"), disabled: true },
+    { label: t("desktop.hd.openInNewTab"), action:()=>{
+      const prev=existing("finder");
+      if (!prev) onLaunchApp?.("finder",{newTab:"1"});
+      else { wm.focusWindow(prev.windowId); window.dispatchEvent(new CustomEvent("finderRootTab",{detail:prev.windowId})); }
+    } },
     { separator: true },
-    { label: t("desktop.hd.getInfo"), disabled: true },
+    { label: t("desktop.hd.getInfo"), action:()=>info("/") },
     { separator: true },
     { label: t("desktop.hd.eject"), disabled: true },
   ];

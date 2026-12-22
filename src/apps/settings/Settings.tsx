@@ -1,7 +1,8 @@
 "use client";
 
 import { useAppMenuListener } from "@/lib/menubar/appMenu";
-import { useRef, useState } from "react";
+import { useWindowManager } from "@/contexts/WindowManagerContext";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { AppComponentProps } from "@/apps/registry";
 import { useSystem, useT } from "@/contexts/SystemContext";
@@ -172,7 +173,19 @@ function Toolbar({ back, forward, toggle }: { back?: () => void; forward?: () =>
 
 function GeneralPane() {
   const t = useT();
-  const { lang, setLang } = useSystem();
+  const { lang, setLang, prefs, configure } = useSystem();
+  const zh = lang === "zh";
+  const [storage,setStorage]=useState("");
+  const actions: Record<string,ReactNode> = {
+    [t("settings.about")]: <button onClick={()=>window.dispatchEvent(new Event("desktopAbout"))}>K4RTO ↗</button>,
+    [t("settings.loginItems")]: <label>Finder <input type="checkbox" checked={prefs.autoFinder} onChange={e=>configure({autoFinder:e.target.checked})}/></label>,
+    [t("settings.dateTime")]: <label>24 h <input type="checkbox" checked={prefs.clock24} onChange={e=>configure({clock24:e.target.checked})}/></label>,
+    [t("settings.sharing")]: <button onClick={()=>window.prompt(zh?"复制网站链接":"Copy website link",location.origin)}>K4RTO ↗</button>,
+    [t("settings.storage")]: <button onClick={async()=>{
+      try { const {usage}=await navigator.storage.estimate(); setStorage(((usage??0)/1048576).toFixed(2)+" MB"); }
+      catch {setStorage(zh?"无法读取":"Unavailable");}
+    }}>{storage || (zh?"查看用量":"Check usage")}</button>,
+  };
   const rows = [
     [
       { label: t("settings.about"), icon: <IconTile color="linear-gradient(#b8bac2,#8d9098)">{glyphs.desktop}</IconTile> },
@@ -223,7 +236,7 @@ function GeneralPane() {
         {rows.map((group, index) => (
           <SettingsCard key={index}>
             {group.map(item => (
-              <div key={item.label} aria-disabled="true" className="opacity-45"><Row icon={item.icon} label={item.label} /></div>
+              <div key={item.label} aria-disabled={!actions[item.label]} title={actions[item.label]?undefined:t("menu.unsupported")} className={actions[item.label]?"":"opacity-45"}><Row icon={item.icon} label={item.label}>{actions[item.label]}</Row></div>
             ))}
           </SettingsCard>
         ))}
@@ -337,11 +350,11 @@ function AppearancePane() {
       </SettingsCard>
 
       <SectionLabel>{t("appearance.section.options")}</SectionLabel>
-      <SettingsCard className="opacity-45">
-        <Row label={t("appearance.wallpaperTint")}><input disabled type="checkbox" aria-label={t("appearance.wallpaperTint")} /></Row>
+      <SettingsCard>
+        <Row label={t("appearance.wallpaperTint")}><input checked={sys.prefs.tint} onChange={e=>sys.configure({tint:e.target.checked})} type="checkbox" aria-label={t("appearance.wallpaperTint")} /></Row>
         <Row label={t("appearance.showScrollBars")}>
           <select
-            disabled aria-label={t("appearance.showScrollBars")}
+            value={sys.prefs.alwaysScroll?"always":sys.prefs.hideScroll?"scrolling":"auto"} onChange={e=>sys.configure({alwaysScroll:e.target.value==="always",hideScroll:e.target.value==="scrolling"})} aria-label={t("appearance.showScrollBars")}
             className="outline-none rounded-[10px] px-3 h-9"
             style={{ backgroundColor: "rgba(255,255,255,0.10)", color: "rgba(255,255,255,0.84)", border: "1px solid rgba(255,255,255,0.10)", fontSize: 15 }}
           >
@@ -391,14 +404,63 @@ function WallpaperPane() {
 }
 
 function supported(pane: Pane) {
-  return ["general", "appearance", "wallpaper"].includes(pane.id);
+  return !["wifi","bluetooth","vpn","siri","notif","battery"].includes(pane.id);
+}
+
+function WebPane({pane}:{pane:Pane}) {
+  const {lang,prefs,configure}=useSystem();
+  const zh=lang==="zh";
+  const t=useT();
+  const [info,setInfo]=useState("");
+  useEffect(()=>{
+    function update(){
+      if(pane.id==="network") setInfo(navigator.onLine ? (zh?"已联网":"Online") : (zh?"离线":"Offline"));
+      if(pane.id==="displays") setInfo([window.innerWidth,window.innerHeight].join(" × ")+" · "+window.devicePixelRatio+"×");
+      if(pane.id==="screenTime") setInfo(Math.floor(performance.now()/60000)+(zh?" 分钟":" min"));
+    }
+    setInfo(""); update();
+    const timer=pane.id==="screenTime"?window.setInterval(update,10000):undefined;
+    window.addEventListener("online",update);window.addEventListener("offline",update);window.addEventListener("resize",update);
+    return ()=>{clearInterval(timer);window.removeEventListener("online",update);window.removeEventListener("offline",update);window.removeEventListener("resize",update);};
+  },[pane.id,zh]);
+  function toggle(key:keyof typeof prefs,label:string){
+    return <Row label={label}><input type="checkbox" aria-label={label} checked={prefs[key]} onChange={e=>configure({[key]:e.target.checked})}/></Row>;
+  }
+  return <ContentFrame>
+    <h1 className="mb-6 text-2xl font-bold">{t(pane.labelKey)}</h1>
+    <SettingsCard>
+      {info && <Row label={pane.id==="screenTime"?(zh?"本页打开时间":"Time since page load"):t(pane.labelKey)}>{info}</Row>}
+      {pane.id==="desktop" && <>{toggle("widgets",zh?"桌面小组件":"Desktop widgets")}{toggle("magnify",zh?"程序坞放大":"Dock magnification")}</>}
+      {pane.id==="accessibility" && <>{toggle("reduceMotion",zh?"减少动态效果":"Reduce motion")}{toggle("highContrast",zh?"增强对比度":"Increase contrast")}</>}
+      {pane.id==="displays" && toggle("dim",zh?"调暗墙纸":"Dim wallpaper")}
+      {pane.id==="menubar" && <>{toggle("seconds",zh?"显示秒数":"Show seconds")}{toggle("clock24",zh?"24 小时制":"24-hour clock")}</>}
+      {pane.id==="spotlight" && toggle("spotlightKeys","Spotlight · ⌘ Space")}
+      {pane.id==="lockScreen" && toggle("lockOnHide",zh?"离开标签页时显示锁屏（仅视觉效果）":"Show lock screen when tab is hidden (visual only)")}
+      {pane.id==="focus" && toggle("focus",zh?"隐藏小组件并淡化程序坞":"Hide widgets and dim Dock")}
+      {pane.id==="sound" && <Row label={zh?"测试声音":"Test sound"}><button onClick={async()=>{
+        const audio=new AudioContext();
+        try {
+          await audio.resume();
+          const tone=audio.createOscillator(),gain=audio.createGain();
+          gain.gain.value=.04;gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.35);
+          tone.connect(gain).connect(audio.destination);tone.onended=()=>void audio.close();tone.start();tone.stop(audio.currentTime+.4);
+        } catch {void audio.close();}
+      }}>▶</button></Row>}
+    </SettingsCard>
+  </ContentFrame>;
 }
 
 export default function Settings({ windowId }: AppComponentProps) {
   const t = useT();
   const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [history, setHistory] = useState<PaneId[]>(["general"]);
+  const initial = useWindowManager().state.windows.get(windowId)?.meta?.pane;
+  const [history, setHistory] = useState<PaneId[]>([initial==="wallpaper"?"wallpaper":"general"]);
+  useEffect(()=>{
+    function open(e:Event){if ((e as CustomEvent).detail===windowId) navigate("wallpaper");}
+    window.addEventListener("openWallpaper",open);
+    return ()=>window.removeEventListener("openWallpaper",open);
+  });
   const [index, setIndex] = useState(0);
   const [sidebar, setSidebar] = useState(true);
   const sel = history[index];
@@ -485,7 +547,7 @@ export default function Settings({ windowId }: AppComponentProps) {
               <div key={p.id}>
                 <button
                   type="button"
-                  disabled={!supported(p)} onClick={() => navigate(p.id)} aria-pressed={active} title={t(p.labelKey)}
+                  disabled={!supported(p)} onClick={() => navigate(p.id)} aria-pressed={active} title={supported(p)?t(p.labelKey):t("menu.unsupported")}
                   className="disabled:opacity-40 w-full flex items-center gap-3 rounded-[12px] px-3 text-left"
                   style={{
                     height: 42,
@@ -512,9 +574,9 @@ export default function Settings({ windowId }: AppComponentProps) {
           <GeneralPane />
         ) : sel === "appearance" ? (
           <AppearancePane />
-        ) : (
+        ) : sel === "wallpaper" ? (
           <WallpaperPane />
-        )}
+        ) : <WebPane pane={panes.find(p=>p.id===sel)!}/>}
       </main>
     </div>
   );

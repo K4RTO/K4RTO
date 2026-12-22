@@ -1108,6 +1108,16 @@ html, body {
   box-shadow: 0 28px 65px #060b235c;
   font-size: 13px;
 }
+.app-picker { padding: 20px; }
+.app-reference.app-picker > button { display:block; width:100%; height:auto; margin-top:9px; text-align:left; padding:9px 12px; font-size:13px; border-radius:10px; overflow-wrap:anywhere; }
+.app-picker > button:hover { background-color:#3b82f680; }
+html[data-reduce-motion=true] :is(.wp-stage,.wp-stage *,.window-glass-frame,.login-layer,.login-enter,.desktop-dock *) { animation:none !important; transition:none !important; }
+html[data-high-contrast=true] :is(.window-glass-frame,.system-popover) { border:1px solid #ffffff9c; background:#171b28; }
+html[data-tint=false] .window-glass-frame { background-color:#222633; backdrop-filter:none; }
+html[data-dim=true] .wp-stage { filter:brightness(.56); }
+html[data-focus=true] .desktop-dock:not(:hover):not(:focus-within) { opacity:.28; }
+html[data-always-scroll=true] .app-viewport * { scrollbar-width:auto; scrollbar-gutter:stable; }
+html[data-hide-scroll=true] .app-viewport :not(:hover,:focus-within) { scrollbar-color:transparent transparent; }
 .app-reference::backdrop { background: #040a2155; backdrop-filter: blur(6px); }
 .app-reference > div { padding: 22px; }
 .app-reference h2 { margin-block: 18px 8px; font-size: 18px; font-weight: 600; }

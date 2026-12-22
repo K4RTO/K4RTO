@@ -309,7 +309,11 @@ function SpecialView({ kind, t }: { kind: "airdrop" | "network"; t: (key: string
 
 // ── Main Component ─────────────────────────────────────────────────────────
 
-type ViewMode = "icons" | "list";
+type ViewMode = "icons" | "list" | "columns" | "gallery";
+let recentPaths: string[] = [];
+function rememberPath(path: string) {
+  if (!path.includes("/.")) recentPaths = [path, ...recentPaths.filter(p => p !== path)].slice(0, 16);
+}
 interface CtxMenuState { x: number; y: number; file?: FileEntry; }
 
 export default function Finder({ windowId }: AppComponentProps) {
@@ -341,10 +345,13 @@ export default function Finder({ windowId }: AppComponentProps) {
   const [searchOpen, setSearchOpen] = useState(false);
 
   // Navigation
-  const [currentPath, setCurrentPath] = useState(initialPath);
-  const [pathHistory, setPathHistory] = useState([initialPath]);
+  const [currentPath, setCurrentPath] = useState(initialMeta.newTab ? "/" : initialPath);
+  const [pathHistory, setPathHistory] = useState([currentPath]);
   const [histIdx, setHistIdx] = useState(0);
 
+  const [tabs, setTabs] = useState(() => [initialPath, ...(initialMeta.newTab ? ["/"] : [])].map(path => ({paths:[path], index:0, mode:"list" as ViewMode})));
+  const [activeTab, setActiveTab] = useState(initialMeta.newTab ? 1 : 0);
+  const recent = React.useRef<HTMLDialogElement>(null);
   // Special placeholder views (airdrop / network) — no FS path, render custom UI
   const [specialView, setSpecialView] = useState<"airdrop" | "network" | null>(null);
 
@@ -400,8 +407,34 @@ export default function Finder({ windowId }: AppComponentProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fs]);
 
+  useEffect(() => {
+    rememberPath(currentPath);
+    setSelected(Object.keys(SIDEBAR_PATHS).find(k => SIDEBAR_PATHS[k] === currentPath) ?? "");
+  }, [currentPath]);
+
+  function switchTab(index: number, remove = -1, path = currentPath) {
+    const next = [...tabs];
+    next[activeTab] = {paths:pathHistory, index:histIdx, mode:viewMode};
+    if (index === next.length) next.push({paths:[path], index:0, mode:viewMode});
+    if (remove >= 0) next.splice(remove, 1);
+    const tab = next[index];
+    setTabs(next);
+    setActiveTab(index);
+    setHistIdx(tab.index);
+    setPathHistory(tab.paths);
+    setViewMode(tab.mode);
+    jumpTo(tab.paths[tab.index]);
+  }
+  useEffect(() => {
+    const openRoot = (e:Event) => {
+      if ((e as CustomEvent).detail === windowId) switchTab(tabs.length,-1,"/");
+    };
+    window.addEventListener("finderRootTab",openRoot);
+    return () => window.removeEventListener("finderRootTab",openRoot);
+  });
   // Sidebar click
   const handleSidebarSelect = useCallback((id: string) => {
+    if (id === "recents") { recent.current?.showModal(); return; }
     setSelected(id);
     if (SPECIAL_VIEWS.has(id)) {
       setSpecialView(id as "airdrop" | "network");
@@ -438,6 +471,7 @@ export default function Finder({ windowId }: AppComponentProps) {
       return;
     }
     if (!fs) return;
+    rememberPath(file.fullPath);
     const plan = planOpenFile(fs, file.fullPath);
     if (plan) launch(plan.appId, plan.meta);
   }, [navigateTo, launch, fs]);
@@ -504,6 +538,8 @@ export default function Finder({ windowId }: AppComponentProps) {
       if (type === "trash" && file && !file.appId && !currentPath.includes("/.Trash") && !fs?.getEntry(file.fullPath)?.metadata?.readonly) fs?.moveToTrash(file.fullPath);
       if (type === "open" && file) openFile(file);
       if (type === "getInfo" && file) setGetInfoFile(file);
+      if (type === "newTab") switchTab(tabs.length);
+      if (type === "recents") recent.current?.showModal();
       if (type === "newFolder") createFolder();
       if (type === "find") setSearchOpen(true);
       if (type === "sidebar") setSidebar(v => !v);
@@ -713,6 +749,25 @@ export default function Finder({ windowId }: AppComponentProps) {
       data-rename={canRename} data-copy={canCopy} data-duplicate={canCopy} data-paste={canPaste}
       data-path-bar={pathBar} data-preview={preview} data-can-preview={!specialView}
       data-can-trash={!inTrash && files.some(f => f.name === selectedFile && !f.appId && !fs?.getEntry(f.fullPath)?.metadata?.readonly)} data-create={canCreate} data-sidebar={sidebar} data-status={statusBar} data-path={currentPath} className="finder-glass-app flex flex-col h-full" style={{ color: "rgba(255,255,255,0.86)", animation: "fadeIn 0.2s ease" }}>
+      <dialog className="app-reference app-picker" ref={recent} aria-label={t("finder.sidebar.recents")}>
+        <form method="dialog"><button className="float-right px-2" aria-label={t("menu.file.closeWindow")}>×</button></form>
+        <strong>{t("finder.sidebar.recents")}</strong>
+        {recentPaths.filter(path => fs?.exists(path)).map(path => <button className="block w-full truncate rounded-lg p-2 text-left hover:bg-blue-500/40" key={path} onClick={() => {
+          recent.current?.close();
+          if (fs?.getEntry(path)?.type === "dir") navigateTo(path);
+          else if (fs) { const plan = planOpenFile(fs,path); if (plan) launch(plan.appId,plan.meta); }
+        }}>{path}</button>)}
+      </dialog>
+      {tabs.length > 1 && <div className="flex shrink-0 gap-1 overflow-x-auto px-3 pt-2 text-xs">
+        {tabs.map((tab,i) => {
+          const path = i === activeTab ? currentPath : tab.paths[tab.index];
+          return <div key={i} className="flex min-w-28 flex-1 rounded-lg bg-white/5">
+            <button className="flex-1 truncate p-2 aria-pressed:bg-white/10" aria-pressed={activeTab===i} title={path} onClick={() => switchTab(i)}>{path.split("/").pop() || "Macintosh HD"}</button>
+            <button className="px-2" aria-label={zh ? "关闭标签页" : "Close tab"} onClick={() => switchTab(i < activeTab ? activeTab-1 : Math.min(activeTab,tabs.length-2),i)}>×</button>
+          </div>;
+        })}
+        <button className="px-2" aria-label={t("menu.file.newTab")} onClick={() => switchTab(tabs.length)}>+</button>
+      </div>}
       {/* ── Toolbar ── */}
       <div className="finder-toolbar-glass flex items-center gap-2 px-5 h-[52px] flex-shrink-0 select-none">
         {/* Back / Forward */}
@@ -813,11 +868,10 @@ export default function Finder({ windowId }: AppComponentProps) {
           style={{ border: "1px solid rgba(255,255,255,0.12)", backgroundColor: "rgba(255,255,255,0.06)" }}>
           {([["icons", <IconsViewIcon />], ["list", <ListViewIcon />], ["columns", <ColumnViewIcon />], ["gallery", <GalleryViewIcon />]] as const).map(([mode, icon]) => (
             <button key={mode}
-              disabled={mode === "columns" || mode === "gallery"}
               aria-label={t("menu.view.as" + mode[0].toUpperCase() + mode.slice(1))}
               aria-pressed={mode === viewMode}
-              title={mode === "columns" || mode === "gallery" ? t("finder.toolbar.comingSoon") : undefined}
-              onClick={() => { if (mode === "list" || mode === "icons") setViewMode(mode); }}
+              title={t("menu.view.as" + mode[0].toUpperCase() + mode.slice(1))}
+              onClick={() => setViewMode(mode)}
               className="w-9 h-7 flex items-center justify-center"
               style={{
                 color: viewMode === mode ? "white" : "rgba(255,255,255,0.45)",
@@ -894,7 +948,7 @@ export default function Finder({ windowId }: AppComponentProps) {
               {section.items.map(item => {
                 const isActive = selected === item.id;
                 return (
-                  <button key={item.id} disabled={["recents","shared","icloud","airdrop","network"].includes(item.id)} onClick={() => handleSidebarSelect(item.id)}
+                  <button key={item.id} disabled={["shared","icloud","airdrop","network"].includes(item.id)} onClick={() => handleSidebarSelect(item.id)}
                     className="w-full flex items-center gap-2 text-[13px] text-left"
                     style={{
                       padding: "7px 10px",
@@ -922,6 +976,29 @@ export default function Finder({ windowId }: AppComponentProps) {
         }} className="finder-files min-w-0 flex-1 flex flex-col overflow-hidden">
           {specialView ? (
             <SpecialView kind={specialView} t={t} />
+          ) : viewMode === "columns" || viewMode === "gallery" ? (
+            <div className={"flex min-h-0 flex-1 overflow-auto text-xs " + (viewMode === "gallery" ? "flex-col-reverse" : "")}>
+              {viewMode === "columns" && <div className="w-1/4 shrink-0 overflow-auto border-r border-white/10 p-2">
+                {["/",...currentPath.split("/").filter(Boolean).map((_,i,a)=>"/"+a.slice(0,i+1).join("/"))].map(path =>
+                  <button key={path} onClick={()=>navigateTo(path)} className="block w-full truncate rounded-lg p-2 text-left hover:bg-white/10">{path.split("/").pop() || "Macintosh HD"}</button>)}
+              </div>}
+              <div className={viewMode === "gallery" ? "flex shrink-0 gap-2 overflow-auto p-3" : "w-1/3 shrink-0 overflow-auto border-r border-white/10 p-2"}>
+                {sortedFiles.map(file => <button key={file.name} aria-pressed={file.name===selectedFile} className="block min-w-24 max-w-full truncate rounded-lg p-2 text-left hover:bg-white/10 aria-pressed:bg-blue-600" onClick={()=>setSelectedFile(file.name)} onDoubleClick={()=>openFile(file)} onContextMenu={e=>openCtxMenu(e,file)}>{file.name}</button>)}
+              </div>
+              {(() => {
+                const file = selection ?? sortedFiles[0];
+                if (!file) return <p className="m-auto">{t("finder.emptyFolder")}</p>;
+                const entry = fs?.getEntry(file.fullPath);
+                return <div className="min-w-0 flex-1 overflow-auto p-4 text-center">
+                  <button className="inline-flex flex-col items-center gap-3 break-all" onClick={()=>openFile(file)}>
+                    {file.appId ? <AppIcon id={file.appId} size={72}/> : file.type === "folder" ? <FolderFileIcon size={72}/> : <DocumentFileIcon size={72}/>}
+                    <strong>{file.name}</strong>{file.kind} · {file.size}
+                  </button>
+                  {entry?.type === "dir" ? fs?.readDir(file.fullPath).filter(e=>!e.name.startsWith(".")).map(e=><button key={e.path} className="block w-full truncate rounded p-2 text-left hover:bg-white/10" onClick={()=>{if(e.type==="dir") navigateTo(e.path); else if(fs){const plan=planOpenFile(fs,e.path);if(plan)launch(plan.appId,plan.meta);}}}>{e.name}</button>) :
+                    entry && isText(entry) && <pre className="mt-3 whitespace-pre-wrap break-all text-left">{entry.content?.slice(0,1200)}</pre>}
+                </div>;
+              })()}
+            </div>
           ) : viewMode === "list" ? (
             <>
               {/* Column headers */}
@@ -1079,6 +1156,8 @@ export default function Finder({ windowId }: AppComponentProps) {
             { separator: true },
             { label: t("menu.view.asIcons"), action: () => setViewMode("icons") },
             { label: t("menu.view.asList"), action: () => setViewMode("list") },
+            { label: t("menu.view.asColumns"), action: () => setViewMode("columns") },
+            { label: t("menu.view.asGallery"), action: () => setViewMode("gallery") },
             { label: pathBar ? (zh ? "隐藏路径栏" : "Hide Path Bar") : t("menu.view.showPathBar"), action: () => setPathBar(v => !v) },
             { label: preview ? (zh ? "隐藏预览" : "Hide Preview") : t("menu.view.showPreview"), disabled: !!specialView, action: () => setPreview(v => !v) },
           ]}

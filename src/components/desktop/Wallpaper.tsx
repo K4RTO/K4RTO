@@ -106,7 +106,7 @@ const PALETTES: Record<string, Palette> = {
 const DEFAULT_PALETTE_KEY = "monterey-dark";
 
 export function Wallpaper() {
-  const { wallpaper } = useSystem();
+  const { wallpaper, prefs } = useSystem();
   const palette = PALETTES[wallpaper] ?? PALETTES[DEFAULT_PALETTE_KEY];
   const tide = useRef<HTMLDivElement>(null);
   const [simple, setSimple] = useState(false);
@@ -115,12 +115,12 @@ export function Wallpaper() {
     if (!layer) return;
     const motion = matchMedia("(prefers-reduced-motion: reduce), (pointer: coarse), (update: slow)");
     const sync = () => {
-      setSimple(motion.matches || (navigator.hardwareConcurrency || 8) <= 4);
+      setSimple(prefs.reduceMotion || motion.matches || (navigator.hardwareConcurrency || 8) <= 4);
     };
     sync();
     motion.addEventListener("change", sync);
     return () => motion.removeEventListener("change", sync);
-  }, [wallpaper]);
+  }, [wallpaper,prefs.reduceMotion]);
 
   useEffect(() => {
     const layer = tide.current;

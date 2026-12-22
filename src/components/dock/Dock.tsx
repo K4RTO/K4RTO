@@ -50,7 +50,21 @@ function useDockMagnification(baseSize: number, maxSize: number, range: number) 
 }
 
 // --- Dock Item ---
+let warmed = false;
+function warmMusic() {
+  if (warmed) return;
+  warmed = true;
+  for (const href of ["https://open.spotify.com", "https://embed-cdn.spotifycdn.com"]) {
+    const link = document.createElement("link");
+    link.rel = "preconnect";
+    link.href = href;
+    document.head.appendChild(link);
+  }
+  void import("@/apps/music/Music").catch(() => { warmed = false; });
+}
+
 interface DockItemProps {
+  warm?: () => void;
   name: string;
   icon?: string;
   svgIcon?: React.ReactNode;
@@ -64,7 +78,7 @@ interface DockItemProps {
 // Space reserved at the bottom of each DockItem for the running indicator dot
 const DOT_AREA = 14;
 
-function DockItem({ name, icon, svgIcon, isRunning, onClick, onContextMenu, scale = 1, baseSize }: DockItemProps) {
+function DockItem({ warm, name, icon, svgIcon, isRunning, onClick, onContextMenu, scale = 1, baseSize }: DockItemProps) {
   const [showTooltip, setShowTooltip] = useState(false);
   const size = baseSize * scale;
   const tr = "width 115ms ease-out, height 115ms ease-out";
@@ -82,6 +96,8 @@ function DockItem({ name, icon, svgIcon, isRunning, onClick, onContextMenu, scal
       aria-label={name}
       className="relative flex-shrink-0 cursor-pointer"
       style={{ width: size, height: baseSize + DOT_AREA, transition: tr }}
+      onFocus={warm}
+      onPointerEnter={warm}
       onMouseEnter={(event) => {
         const scrolling = !!event.currentTarget.closest("[data-scroll]");
         event.currentTarget.title = scrolling ? name : "";
@@ -670,6 +686,7 @@ export function Dock({
    *  system-side, so a clickable Dock entry is the reliable trigger. */
   onShowMissionControl?: () => void;
 }) {
+  const { prefs } = useSystem();
   const { dockRef, scales, onMouseMove, onMouseEnter, onMouseLeave } =
     useDockMagnification(BASE_SIZE, MAX_SIZE, MAG_RANGE);
   const { getProcessesByAppId, kill } = useProcesses();
@@ -694,7 +711,7 @@ export function Dock({
 
   const openContextMenu = useCallback(
     (appId: string, x: number, y: number) => {
-      const procs = getProcessesByAppId(appId);
+      const procs = getProcessesByAppId(appId).filter(p => wmState.windows.has(p.windowId));
       const isRunning = procs.length > 0;
       const windowsForApp = Array.from(wmState.windows.values()).filter(
         (w) => w.appId === appId
@@ -703,7 +720,11 @@ export function Dock({
         {
           label: t(getApp(appId)?.singleInstance ? "menu.file.open" : "dock.ctx.newWindow"),
           disabled: !onLaunchApp,
-          action: () => onLaunchApp?.(appId),
+          action: () => {
+            if (getApp(appId)?.singleInstance && windowsForApp[0]?.status==="minimized")
+              wmDispatch({type:"RESTORE_WINDOW",id:windowsForApp[0].id});
+            onLaunchApp?.(appId);
+          },
         },
         { separator: true },
         {
@@ -765,12 +786,12 @@ export function Dock({
         ref={dockRef}
         data-scroll={scrolling || undefined}
         className="desktop-dock glass-surface glass-radius-panel flex items-end gap-1 px-4 pb-2 pt-3"
-        onMouseMove={onMouseMove}
+        onMouseMove={prefs.magnify && !prefs.reduceMotion ? onMouseMove : undefined}
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
       >
         {dockAppItems.map((item, i) => {
-          const procs = getProcessesByAppId(item.appId);
+          const procs = getProcessesByAppId(item.appId).filter(p => wmState.windows.has(p.windowId));
           const windowsForApp = Array.from(wmState.windows.values()).filter(
             (w) => w.appId === item.appId
           );
@@ -779,6 +800,7 @@ export function Dock({
           return (
             <DockItem
               key={item.appId}
+              warm={item.appId === "music" ? warmMusic : undefined}
               name={t(item.nameKey)}
               icon={item.icon}
               svgIcon={item.svgIcon}

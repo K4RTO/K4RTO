@@ -9,7 +9,15 @@ export type Lang = "en" | "zh";
 export type Theme = "light" | "dark" | "auto";
 export type SidebarSize = "small" | "medium" | "large";
 
+const preferences = {
+  reduceMotion:false, highContrast:false, widgets:true, magnify:true,
+  seconds:false, clock24:false, tint:true, focus:false, autoFinder:true,
+  lockOnHide:false, dim:false, spotlightKeys:true, alwaysScroll:false, hideScroll:false,
+};
+type Preferences = typeof preferences;
+
 export interface SystemState {
+  prefs: Preferences;
   lang: Lang;
   theme: Theme;
   accent: string;
@@ -18,6 +26,7 @@ export interface SystemState {
 }
 
 interface SystemContextValue extends SystemState {
+  configure: (change: Partial<Preferences>) => void;
   setLang: (l: Lang) => void;
   setTheme: (t: Theme) => void;
   setAccent: (c: string) => void;
@@ -34,6 +43,7 @@ const SystemContext = createContext<SystemContextValue | null>(null);
 const LS_KEY = "system_state_v1";
 
 const DEFAULTS: SystemState = {
+  prefs: preferences,
   lang: "en",
   theme: "dark",                       // ← Default dark per Phase 1 plan
   accent: "#0058d0",                   // ← Default macOS blue
@@ -56,6 +66,11 @@ function sanitize(parsed: Partial<SystemState>): Partial<SystemState> {
   if (out.sidebarSize && !VALID_SIDEBAR_SIZES.has(out.sidebarSize)) delete out.sidebarSize;
   if (out.accent      && typeof out.accent !== "string")            delete out.accent;
   if (out.wallpaper   && typeof out.wallpaper !== "string")         delete out.wallpaper;
+  out.prefs = {...preferences};
+  for (const key of Object.keys(preferences) as (keyof Preferences)[]) {
+    const value = parsed.prefs?.[key];
+    if (typeof value === "boolean") out.prefs[key]=value;
+  }
   return out;
 }
 
@@ -164,6 +179,11 @@ export function SystemProvider({ children }: { children: ReactNode }) {
   }, [state.theme]);
 
   // Memoized setters — each preserves the rest of state
+  useEffect(()=>{
+    const root=document.documentElement;
+    for (const [key,value] of Object.entries(state.prefs)) root.dataset[key]=String(value);
+  },[state.prefs]);
+  const configure = useCallback((change:Partial<Preferences>) => setState(s=>({...s,prefs:{...s.prefs,...change}})),[]);
   const setLang        = useCallback((lang: Lang)        => setState(s => ({ ...s, lang })), []);
   const setTheme       = useCallback((theme: Theme)      => setState(s => ({ ...s, theme })), []);
   const setAccent      = useCallback((accent: string)    => setState(s => ({ ...s, accent })), []);
@@ -174,6 +194,7 @@ export function SystemProvider({ children }: { children: ReactNode }) {
     <SystemContext.Provider
       value={{
         ...state,
+        configure,
         setLang,
         setTheme,
         setAccent,

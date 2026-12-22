@@ -25,7 +25,7 @@ const PERSONAL_BOOKMARKS: Bookmark[] = [
   { id: "github",   label: "GitHub",   url: "https://github.com/K4RTO",                embeddable: false, tint: "#24292e" },
   { id: "linkedin", label: "LinkedIn", url: "https://www.linkedin.com/in/K4RTO/",      embeddable: false, tint: "#0A66C2" },
   { id: "mail",     label: "Email",    url: "mailto:k4rtol@163.com",                   embeddable: false, tint: "#FF3B30" },
-  { id: "spotify",  label: "Spotify",  url: "https://open.spotify.com/playlist/1koxgvj1npSj4a97JY91Y2", embeddable: false, tint: "#1DB954" },
+  { id: "spotify",  label: "Spotify",  url: "https://open.spotify.com/playlist/2TxYMRU5iU2rzWaYqz9yh2", embeddable: false, tint: "#1DB954" },
 ];
 
 // General bookmarks. Bing is the default search and renders cleanly in iframe.

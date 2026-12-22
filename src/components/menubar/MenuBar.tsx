@@ -1,5 +1,7 @@
 "use client";
 
+import { useProcesses } from "@/contexts/ProcessContext";
+import { useWindowManager } from "@/contexts/WindowManagerContext";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT, useSystem } from "@/contexts/SystemContext";
 import { getApp } from "@/apps/registry";
@@ -242,7 +244,7 @@ function AppleLogo() {
 
 // --- Clock Widget (hydration-safe) ---
 function ClockWidget() {
-  const { lang } = useSystem();
+  const { lang, prefs } = useSystem();
   const [time, setTime] = useState("");
 
   useEffect(() => {
@@ -255,14 +257,15 @@ function ClockWidget() {
         day: "numeric",
         hour: "numeric",
         minute: "2-digit",
-        hour12: lang !== "zh",
+        second: prefs.seconds ? "2-digit" : undefined,
+        hour12: !prefs.clock24,
       }).replace(/,/g, "");
     };
 
     setTime(formatTime());
-    const timer = setInterval(() => setTime(formatTime()), 30000);
+    const timer = setInterval(() => setTime(formatTime()), prefs.seconds ? 1000 : 30000);
     return () => clearInterval(timer);
-  }, [lang]);
+  }, [lang,prefs.seconds,prefs.clock24]);
 
   return <span className="text-[13px] text-white/85">{time}</span>;
 }
@@ -443,6 +446,7 @@ type MenuKey = "apple" | "app" | "File" | "Edit" | "View" | "Go" | "Window" | "H
 export function MenuBar({
   activeAppName = "Finder",
   activeAppId = null,
+  onRecentApp,
   inputMethod = "en",
   onToggleInputMethod,
   onSpotlight,
@@ -468,6 +472,7 @@ export function MenuBar({
 }: {
   activeAppName?: string;
   activeAppId?: string | null;
+  onRecentApp: (id:string)=>void;
   inputMethod?: "en" | "zh";
   onToggleInputMethod?: () => void;
   onSpotlight?: () => void;
@@ -494,6 +499,15 @@ export function MenuBar({
   onShutDown?: () => void;
 }) {
   const t = useT();
+  const {processes, kill} = useProcesses();
+  const { state: windows } = useWindowManager();
+  const running = [...processes.values()].filter(p => windows.windows.has(p.windowId));
+  const [recentApps,setRecentApps] = useState<string[]>([]);
+  const [picker,setPicker] = useState<"recent"|"quit">("recent");
+  const choices = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (activeAppId) setRecentApps(old => [activeAppId,...old.filter(id=>id!==activeAppId)].slice(0,10));
+  },[activeAppId]);
   const help = useRef<HTMLDialogElement>(null);
   const [context, setContext] = useState<{x:number; y:number; id:string; title:boolean} | null>(null);
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
@@ -521,11 +535,11 @@ export function MenuBar({
     { label: t("menu.apple.about"), action: onAboutThisMac },
     { label: "", separator: true },
     { label: t("menu.apple.systemSettings"), shortcut: "⌘,", action: onSystemSettings },
-    { label: t("menu.apple.appStore"), disabled: true },
+    { label: t("menu.apple.appStore"), action: () => window.open("https://apps.apple.com/","_blank","noopener,noreferrer") },
     { label: "", separator: true },
-    { label: t("menu.apple.recentItems"), disabled: true },
+    { label: t("menu.apple.recentItems"), disabled: !recentApps.length, action:()=>{setPicker("recent");choices.current?.showModal();} },
     { label: "", separator: true },
-    { label: t("menu.apple.forceQuit"), shortcut: "⌥⌘⎋", disabled: true },
+    { label: t("menu.apple.forceQuit"), shortcut: "⌥⌘⎋", disabled: !running.length, action:()=>{setPicker("quit");choices.current?.showModal();} },
     { label: "", separator: true },
     { label: t("menu.apple.sleep"), action: onSleep },
     { label: t("menu.apple.restart"), action: onRestart },
@@ -544,7 +558,7 @@ export function MenuBar({
   const finderFileMenu: MenuItem[] = [
     { label: t("menu.file.newFinderWindow"), shortcut: "⌘N", action: onNewFinderWindow },
     { label: t("menu.file.newFolder"), shortcut: "⇧⌘N", blocked: () => frontData()?.create !== "true", action: () => dispatchFinderAction("newFolder") },
-    { label: t("menu.file.newTab"), shortcut: "⌘T", disabled: true },
+    { label: t("menu.file.newTab"), shortcut: "⌘T", action:()=>dispatchFinderAction("newTab") },
     { label: "", separator: true },
     { label: t("menu.file.open"), shortcut: "⌘O", blocked: () => frontData()?.selectedFile !== "true", action: () => dispatchFinderAction("open") },
     { label: t("menu.file.closeWindow"), shortcut: "⌘W", action: onCloseWindow },
@@ -569,8 +583,8 @@ export function MenuBar({
   const finderViewMenu: MenuItem[] = [
     { label: t("menu.view.asIcons"), shortcut: "⌘1", action: () => dispatchFinderAction("setView", { view: "icons" }) },
     { label: t("menu.view.asList"), shortcut: "⌘2", action: () => dispatchFinderAction("setView", { view: "list" }) },
-    { label: t("menu.view.asColumns"), shortcut: "⌘3", disabled: true },
-    { label: t("menu.view.asGallery"), shortcut: "⌘4", disabled: true },
+    { label: t("menu.view.asColumns"), shortcut: "⌘3", action:()=>dispatchFinderAction("setView",{view:"columns"}) },
+    { label: t("menu.view.asGallery"), shortcut: "⌘4", action:()=>dispatchFinderAction("setView",{view:"gallery"}) },
     { label: "", separator: true },
     { label: finder?.sidebar === "true" ? (zh ? "隐藏边栏" : "Hide Sidebar") : t("menu.view.showSidebar"), shortcut: "⌥⌘S", action: () => dispatchFinderAction("sidebar") },
     { label: finder?.preview === "true" ? (zh ? "隐藏预览" : "Hide Preview") : t("menu.view.showPreview"), shortcut: "⇧⌘P", blocked: () => frontData()?.canPreview !== "true", action: () => dispatchFinderAction("togglePreview") },
@@ -599,7 +613,7 @@ export function MenuBar({
     { label: t("menu.go.forward"), shortcut: "⌘]", blocked: () => frontData()?.forward !== "true", action: () => dispatchFinderAction("goForward") },
     { label: t("menu.go.enclosingFolder"), shortcut: "⌘↑", blocked: () => !frontData()?.path || frontData()?.path === "/", action: () => dispatchFinderAction("up") },
     { label: "", separator: true },
-    { label: t("menu.go.recents"), shortcut: "⇧⌘F", disabled: true },
+    { label: t("menu.go.recents"), shortcut: "⇧⌘F", action:()=>dispatchFinderAction("recents") },
     { label: t("menu.go.documents"), shortcut: "⇧⌘O", action: () => dispatchFinderAction("navigate", { path: "/Users/guest/Documents" }) },
     { label: t("menu.go.desktop"), shortcut: "⇧⌘D", action: () => dispatchFinderAction("navigate", { path: "/Users/guest/Desktop" }) },
     { label: t("menu.go.downloads"), shortcut: "⌥⌘L", action: () => dispatchFinderAction("navigate", { path: "/Users/guest/Downloads" }) },
@@ -782,7 +796,7 @@ export function MenuBar({
       }
       if (["q","backspace","delete"].includes(keyName) || (keyName === "w" && !e.altKey)) return;
       if (currentEditor() && ["a","z","x","c","v"].includes(keyName)) return;
-      const key = ({ ArrowUp: "↑", "-": "−", "=": "+" } as Record<string,string>)[e.key] || e.key.toUpperCase();
+      const key = ({ Escape: "⎋", ArrowUp: "↑", "-": "−", "=": "+" } as Record<string,string>)[e.key] || e.key.toUpperCase();
       const shortcut = (e.altKey ? "⌥" : "") + (e.shiftKey && key !== "+" ? "⇧" : "") + "⌘" + key;
       const item = [...Object.values(menuMap).flat(),...appleMenuItems].find(i => i.shortcut === shortcut && i.action && !i.disabled && !i.blocked?.());
       if (!item) return;
@@ -832,6 +846,16 @@ export function MenuBar({
     >
       {context && context.id === document.querySelector<HTMLElement>(".window-glass-frame[data-front=true]")?.dataset.windowId &&
         <ContextMenu x={context.x} y={context.y} items={contextItems} onClose={() => setContext(null)} />}
+      <dialog ref={choices} className="app-reference app-picker">
+        <form method="dialog"><button className="float-right" aria-label={t("menu.file.closeWindow")}>×</button></form>
+        <strong>{t(picker === "quit" ? "menu.apple.forceQuit" : "menu.apple.recentItems")}</strong>
+        {picker === "recent" ? recentApps.map(id=><button key={id} onClick={()=>{choices.current?.close(); onRecentApp(id);}}>{t(APP_NAME_KEYS[id] ?? id)}</button>)
+          : running.map(p=><button key={p.id} onClick={()=>{
+            if (window.confirm(zh ? "强制退出此窗口？未保存的更改会丢失。" : "Force quit this window? Unsaved changes will be lost.")) {
+              choices.current?.close(); kill(p.id);
+            }
+          }}>{t(APP_NAME_KEYS[p.appId] ?? p.appId)} · {windows.windows.get(p.windowId)?.title}</button>)}
+      </dialog>
       <dialog ref={help} className="app-reference" aria-label={t("menu.shortcuts")}
         onClick={e => { if (e.target === e.currentTarget) help.current?.close(); }}>
         <div>

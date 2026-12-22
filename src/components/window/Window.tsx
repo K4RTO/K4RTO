@@ -267,8 +267,9 @@ export function Window({
   const statusRef = useRef(windowState.status);
   useEffect(() => { statusRef.current = windowState.status; }, [windowState.status]);
 
-  // Already minimized and not in the process of animating → hide
-  if (windowState.status === "minimized" && !isMinimizing) return null;
+  // Preserve editor state, Finder history and Spotify's playback session.
+  const hidden = windowState.status === "minimized" && !isMinimizing;
+  if (hidden && ["snake","game2048","minesweeper","tetris"].includes(windowState.appId)) return null;
 
   const handleClose = () => {
     // Animate fade+scale-down first, THEN actually kill the process. The
@@ -338,10 +339,12 @@ export function Window({
   return (
     <div
       className="absolute overflow-hidden window-glass-frame"
+      hidden={hidden}
       data-window-id={windowState.id}
       data-front={front === windowState.id}
       data-app={windowState.appId}
       style={{
+        display: hidden ? "none" : undefined,
         left: windowState.status === "maximized" ? 0 : `clamp(0px, ${windowState.rect.x}px, 100vw - ${windowState.rect.width}px)`,
         top: windowState.status === "maximized" ? 28 : `clamp(28px, ${windowState.rect.y}px, 100dvh - ${windowState.rect.height + 106}px)`,
         maxHeight: "calc(100dvh - 134px)",
