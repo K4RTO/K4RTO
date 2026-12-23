@@ -3,8 +3,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { dockAppItems, type DockAppItem } from "@/components/dock/Dock";
-import { useT } from "@/contexts/SystemContext";
+import { useSystem, useT } from "@/contexts/SystemContext";
 import { withBase } from "@/lib/paths";
+
+const home = ["finder","safari","projects","photos","music","notes","calendar","weather","maps","clock","settings","arcade"];
+const folders = [
+  { en:"Productivity", zh:"效率工具", ids:["word","textedit","preview","calculator","freeform"] },
+  { en:"Developer", zh:"开发工具", ids:["terminal","vscode"] },
+  { en:"Games", zh:"游戏", ids:["game2048","minesweeper","snake","tetris"] },
+];
+const byId = new Map(dockAppItems.map(app => [app.appId,app]));
+const grouped = new Set(folders.flatMap(folder => folder.ids));
 
 interface LaunchpadProps {
   /** Called when the user picks an app or asks to dismiss without picking. */
@@ -16,7 +25,7 @@ interface LaunchpadProps {
  * macOS Launchpad — full-screen overlay grid of every app, with a search box
  * up top. Open on F4 / Dock click; close on Esc, click-outside, or app launch.
  *
- * Layout: 6 columns × N rows, centered. With 13 apps that's 3 visible rows.
+ * Search always covers the entire catalog, including folders.
  *
  * Animation: scale-up + fade-in on open (~280ms), scale-down + fade-out on
  * close (~200ms). Uses an internal `closing` flag so we can run the exit
@@ -24,6 +33,23 @@ interface LaunchpadProps {
  */
 export function Launchpad({ onClose, onLaunchApp }: LaunchpadProps) {
   const t = useT();
+  const {lang,prefs} = useSystem();
+  const [folder,setFolder] = useState<typeof folders[number] | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const title = (item: typeof folders[number]) => lang === "zh" ? item.zh : item.en;
+  useEffect(() => {
+    if (!folder || !panel.current) return;
+    panel.current.scrollTop = 0;
+    panel.current.querySelector("button")?.focus({preventScroll:true});
+    if (prefs.reduceMotion || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const opening = panel.current.animate([{opacity:.25,transform:"scale(.91)"},{opacity:1,transform:"scale(1)"}],
+      {duration:220,easing:"cubic-bezier(.22,1,.36,1)"});
+    return () => opening.cancel();
+  },[folder,prefs.reduceMotion]);
+  function back() {
+    setFolder(null);
+    inputRef.current?.focus();
+  }
   const [query, setQuery] = useState("");
   const [closing, setClosing] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -65,6 +91,12 @@ export function Launchpad({ onClose, onLaunchApp }: LaunchpadProps) {
   // Desktop-level toggle).
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (e.isComposing) return;
+      if (e.key === "Escape" && folder) {
+        e.preventDefault();
+        back();
+        return;
+      }
       if (e.key === "Escape" || e.key === "F4") {
         e.preventDefault();
         beginClose();
@@ -72,7 +104,7 @@ export function Launchpad({ onClose, onLaunchApp }: LaunchpadProps) {
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [beginClose]);
+  }, [beginClose,folder]);
 
   function pick(appId: string) {
     onLaunchApp(appId);
@@ -81,12 +113,16 @@ export function Launchpad({ onClose, onLaunchApp }: LaunchpadProps) {
 
   const apps = useMemo<DockAppItem[]>(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return dockAppItems;
+    if (folder) return folder.ids.map(id => byId.get(id)!);
+    if (!q) return [
+      ...home.map(id => byId.get(id)!),
+      ...dockAppItems.filter(app => !grouped.has(app.appId) && !home.includes(app.appId)),
+    ];
     return dockAppItems.filter((a) => {
       const localized = t(a.nameKey).toLowerCase();
-      return localized.includes(q) || a.appId.includes(q);
+      return localized.includes(q) || a.appId.includes(q) || (a.appId === "music" && "spotify".includes(q));
     });
-  }, [query, t]);
+  }, [query, t, folder]);
 
   return (
     <div
@@ -107,14 +143,14 @@ export function Launchpad({ onClose, onLaunchApp }: LaunchpadProps) {
       }}
       onMouseDown={(e) => {
         // Click on the backdrop (not bubbled from an inner element) → close.
-        if (e.target === e.currentTarget) beginClose();
+        if (e.target === e.currentTarget) { if (folder) back(); else beginClose(); }
       }}
     >
       {/* Search box at the top */}
       <div
         className="absolute left-1/2 flex items-center gap-2 px-4 select-none"
         style={{
-          top: 64,
+          top: "min(64px, 8dvh)",
           transform: `translateX(-50%) scale(${closing ? 0.96 : mounted ? 1 : 0.96})`,
           width: "min(320px, 90vw)",
           height: 40,
@@ -136,7 +172,7 @@ export function Launchpad({ onClose, onLaunchApp }: LaunchpadProps) {
           ref={inputRef}
           value={query}
           onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing && apps.length) pick(apps[0].appId); }}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => { setFolder(null); setQuery(e.target.value); }}
           placeholder={t("launchpad.searchPlaceholder")}
           className="flex-1 bg-transparent outline-none border-none text-[14px]"
           style={{ color: "white", caretColor: "white" }}
@@ -148,14 +184,22 @@ export function Launchpad({ onClose, onLaunchApp }: LaunchpadProps) {
 
       {/* App grid */}
       <div
+        ref={panel}
+        role="group"
+        aria-label={folder ? title(folder) : t("dock.launchpad")}
         className="absolute inset-x-0 grid justify-center"
         style={{
-          top: 140,
-          gridTemplateColumns: "repeat(auto-fill,minmax(90px,1fr))",
+          top: "min(140px, 25dvh)",
+          gridTemplateColumns: folder ? `repeat(${folder.ids.length},minmax(90px,1fr))` : "repeat(6,minmax(90px,1fr))",
           maxWidth: 780, marginInline: "auto", bottom: 12, overflowY: "auto", alignContent: "start",
           gap: "24px clamp(10px, 2vw, 30px)",
           justifyContent: "center",
           padding: "6px 18px 24px",
+          ...(folder && {
+            maxWidth: folder.ids.length*126+44, height:"fit-content", maxHeight:"calc(75dvh - 16px)",
+            padding:"22px 28px 32px", borderRadius:32, border:"1px solid #ffffff45",
+            background:"linear-gradient(135deg,#ffffff25,#26344e38)", boxShadow:"inset 0 1px 0 #ffffff30,0 16px 64px #08142730",
+          }),
           transform: `scale(${closing ? 1.08 : mounted ? 1 : 0.92})`,
           opacity: closing ? 0 : mounted ? 1 : 0,
           transformOrigin: "center top",
@@ -163,14 +207,40 @@ export function Launchpad({ onClose, onLaunchApp }: LaunchpadProps) {
             "opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1), transform 0.28s cubic-bezier(0.32, 0.72, 0, 1.0)",
         }}
       >
+        {folder && (
+          <div className="col-span-full relative flex items-center justify-center text-white">
+            <button onClick={back} type="button" className="absolute left-0 rounded-full bg-white/15 w-9 h-9 cursor-pointer hover:bg-white/25"
+              aria-label={lang === "zh" ? "返回全部应用" : "All apps"}>
+              <svg aria-hidden viewBox="0 0 20 20" width="20" height="20" className="mx-auto">
+                <path d="M12 4 6 10l6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </button>
+            <strong className="text-xl font-medium">{title(folder)}</strong>
+          </div>
+        )}
         {apps.map((app) => (
           <LaunchpadIcon
             key={app.appId}
             app={app}
-            label={t(app.nameKey)}
+            label={app.appId === "music" ? "Spotify" : t(app.nameKey)}
             onClick={() => pick(app.appId)}
           />
         ))}
+        {!folder && !query.trim() && (
+          <div className="col-span-full grid grid-cols-3 mx-auto" style={{width:"min(100%, 372px)",gap:20}}>
+          {folders.map(group => (
+          <button key={group.en} type="button" title={title(group)} onClick={() => setFolder(group)}
+            className="flex flex-col items-center gap-1.5 text-white cursor-pointer">
+            <span aria-hidden className="grid grid-cols-2 grid-rows-2 gap-1 p-2.5 transition-transform hover:scale-105"
+              style={{width:78,height:78,borderRadius:20,background:"linear-gradient(145deg,#ffffff55,#ffffff1a)",
+                border:"1px solid #ffffff55",boxShadow:"inset 0 1px 0 #ffffff44,0 5px 16px #07152a22"}}>
+              {group.ids.slice(0,4).map(id => <span key={id} className="flex min-w-0 min-h-0">{byId.get(id)?.svgIcon}</span>)}
+            </span>
+            <span style={{fontSize:12,fontWeight:500,textShadow:"0 1px 3px #0008"}}>{title(group)}</span>
+          </button>
+          ))}
+          </div>
+        )}
         {apps.length === 0 && (
           <div
             className="col-span-full text-center select-none"

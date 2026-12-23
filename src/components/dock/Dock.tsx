@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useCallback, useRef, useState, useEffect } from "react";
+import { Fragment, useId, useCallback, useRef, useState, useEffect } from "react";
 import { getApp } from "@/apps/registry";
 import Image from "next/image";
 import { useProcesses } from "@/contexts/ProcessContext";
@@ -31,7 +31,7 @@ function dockOffsets(centers: (number | null)[], x: number) {
   return { extra, offsets };
 }
 
-function useDockMagnification(magnify: boolean, reduced: boolean, scrolling: boolean, count: number) {
+function useDockMagnification(magnify: boolean, reduced: boolean, scrolling: boolean, layout: string) {
   const dockRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const dock = dockRef.current!;
@@ -116,7 +116,7 @@ function useDockMagnification(magnify: boolean, reduced: boolean, scrolling: boo
       window.removeEventListener("resize", reset);
       media.removeEventListener("change", reset);
     };
-  }, [magnify, reduced, scrolling, count]);
+  }, [magnify, reduced, scrolling, layout]);
   return dockRef;
 }
 
@@ -135,6 +135,7 @@ function warmMusic() {
 }
 
 interface DockItemProps {
+  reorder?: React.HTMLAttributes<HTMLDivElement>;
   warm?: () => void;
   name: string;
   icon?: string;
@@ -148,7 +149,7 @@ interface DockItemProps {
 // Space reserved at the bottom of each DockItem for the running indicator dot
 const DOT_AREA = 14;
 
-function DockItem({ warm, name, icon, svgIcon, isRunning, onClick, onContextMenu, baseSize }: DockItemProps) {
+function DockItem({ reorder, warm, name, icon, svgIcon, isRunning, onClick, onContextMenu, baseSize }: DockItemProps) {
   const hold=useRef(0);
   const held=useRef(false);
   useEffect(()=>()=>clearTimeout(hold.current),[]);
@@ -157,6 +158,7 @@ function DockItem({ warm, name, icon, svgIcon, isRunning, onClick, onContextMenu
 
   return (
     <div
+      {...reorder}
       data-dock-item
       role="button"
       tabIndex={0}
@@ -657,29 +659,6 @@ function GlassApp({ app }: { app: keyof typeof finishes }) {
   );
 }
 
-function MissionControlIconDock() {
-  // Three overlapping rounded rectangles meant to evoke "all windows fanned
-  // out" — the visual cue real macOS Mission Control uses on its icon.
-  return (
-    <svg width="100%" height="100%" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="mc-bg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#3b3f47" stopOpacity="0.95" />
-          <stop offset="1" stopColor="#1c1f24" stopOpacity="0.95" />
-        </linearGradient>
-      </defs>
-      <rect x="0" y="0" width="40" height="40" rx="9" fill="url(#mc-bg)" />
-      {/* Three window tiles, back-most first */}
-      <rect x="9"  y="9"  width="22" height="14" rx="2.2"
-            fill="rgba(255,255,255,0.32)" stroke="rgba(255,255,255,0.18)" strokeWidth="0.5" />
-      <rect x="13" y="14" width="18" height="13" rx="2"
-            fill="rgba(255,255,255,0.55)" stroke="rgba(255,255,255,0.25)" strokeWidth="0.5" />
-      <rect x="8"  y="19" width="20" height="13" rx="2"
-            fill="rgba(255,255,255,0.78)" stroke="rgba(255,255,255,0.35)" strokeWidth="0.5" />
-    </svg>
-  );
-}
-
 function LaunchpadIconDock() {
   // 4×4 grid of small rounded squares on a translucent silver background —
   // mirrors macOS's Launchpad icon (rocket-on-grid in older versions, plain
@@ -747,6 +726,22 @@ export const dockAppItems: DockAppItem[] = [
   { nameKey: "dock.tetris",     svgIcon: <GlassApp app="tetris" />, appId: "tetris" },
 ];
 
+const defaultPins = ["finder","safari","projects","photos","notes","vscode","music"];
+const pinKey = "k4rto.dock.pins.v1";
+
+function normalizePins(saved: unknown): string[] {
+  if (!Array.isArray(saved)) return defaultPins;
+  const valid = saved.filter(id => dockAppItems.some(item => item.appId === id));
+  return [...new Set(["finder", ...valid, "music"])];
+}
+
+function movePin(pins: string[], from: string, to: string) {
+  if (from === "finder" || to === "finder" || !pins.includes(from) || !pins.includes(to)) return pins;
+  const next = pins.filter(id => id !== from);
+  next.splice(pins.indexOf(to),0,from);
+  return next;
+}
+
 const folderItemDefs = [
   { nameKey: "dock.downloads", icon: "downloads.webp" },
   { nameKey: "dock.trash",     icon: "trash.webp" },
@@ -774,7 +769,17 @@ export function Dock({
    *  system-side, so a clickable Dock entry is the reliable trigger. */
   onShowMissionControl?: () => void;
 }) {
-  const { prefs } = useSystem();
+  const { prefs, lang } = useSystem();
+  const zh = lang === "zh";
+  const [pins, setPins] = useState(() => {
+    try { return normalizePins(JSON.parse(localStorage.getItem(pinKey) || "null")); }
+    catch { return defaultPins; }
+  });
+  const savePins = useCallback((next: string[]) => {
+    setPins(next);
+    try { localStorage.setItem(pinKey, JSON.stringify(next)); } catch { /* session only */ }
+  }, []);
+  const [dragging,setDragging] = useState<string | null>(null);
   const { getProcessesByAppId, kill } = useProcesses();
   const { state: wmState, dispatch: wmDispatch, focusWindow } = useWindowManager();
   const fs = useFileSystemOptional();
@@ -839,6 +844,13 @@ export function Dock({
           action: () => procs.forEach((p) => kill(p.id)),
         },
       ];
+      if (appId !== "finder" && appId !== "music") {
+        const pinned = pins.includes(appId);
+        items.splice(1,0,{
+          label: pinned ? (zh ? "从 Dock 移除" : "Remove from Dock") : (zh ? "在 Dock 中保留" : "Keep in Dock"),
+          action: () => savePins(pinned ? pins.filter(id => id !== appId) : [...pins, appId]),
+        });
+      }
       if(windowsForApp.length) items.splice(1,0,{
         label:t("menubar.window"),children:windowsForApp.map(w=>({
           label:w.title, action:()=>{
@@ -849,20 +861,18 @@ export function Dock({
       });
       setCtxMenu({ x, y, items });
     },
-    [getProcessesByAppId, kill, onLaunchApp, t, wmState, wmDispatch, focusWindow]
+    [getProcessesByAppId, kill, onLaunchApp, t, wmState, wmDispatch, focusWindow, pins, savePins, zh]
   );
 
-  // Launchpad and Mission Control are system-level overlays (not app
-  // processes), so they don't count toward app items. Each occupies one
-  // slot in the dock for the magnification scale calc.
-  const launchpadSlot = onShowLaunchpad ? 1 : 0;
-  const missionControlSlot = onShowMissionControl ? 1 : 0;
-  const systemSlots = launchpadSlot + missionControlSlot;
-  const totalPermanentItems = dockAppItems.length + systemSlots + folderItemDefs.length;
-  const dockRef = useDockMagnification(prefs.magnify, prefs.reduceMotion, scrolling, totalPermanentItems + minimizedWindows.length);
+  const running = Array.from(new Set(Array.from(wmState.windows.values(), w => w.appId)));
+  const visible = [...pins, ...running.filter(id => !pins.includes(id))]
+    .map(getDockItemDef).filter((item): item is DockAppItem => !!item);
+  const totalPermanentItems = visible.length + Number(!!onShowLaunchpad) + folderItemDefs.length;
+  const layout = visible.map(item => item.appId).join(",") + ":" + pins.length + ":" + minimizedWindows.length;
+  const dockRef = useDockMagnification(prefs.magnify && !dragging, prefs.reduceMotion, scrolling, layout);
   // Reserve gaps, separators, side gutters and the area under the cosine bump.
   const requiredWidth = (totalPermanentItems + minimizedWindows.length) * (BASE_SIZE + 4)
-    + 90 + Math.ceil(4 * MAG_RANGE / (Math.PI * BASE_SIZE)) * (MAX_SIZE - BASE_SIZE);
+    + 116 + Math.ceil(4 * MAG_RANGE / (Math.PI * BASE_SIZE)) * (MAX_SIZE - BASE_SIZE);
   useEffect(() => {
     const media = window.matchMedia(`(max-width: ${requiredWidth}px)`);
     const sync = () => {
@@ -881,8 +891,9 @@ export function Dock({
           onWheel={e=>{if(scrolling && Math.abs(e.deltaY)>Math.abs(e.deltaX))e.currentTarget.scrollLeft+=e.deltaY;}}
           data-scroll={scrolling || undefined}
           className="dock-strip relative flex items-end gap-1"
+          style={{paddingInline:26}}
         >
-        {dockAppItems.map((item) => {
+        {visible.map((item, index) => {
           const procs = getProcessesByAppId(item.appId).filter(p => wmState.windows.has(p.windowId));
           const windowsForApp = Array.from(wmState.windows.values()).filter(
             (w) => w.appId === item.appId
@@ -890,10 +901,27 @@ export function Dock({
           const allMinimized =
             windowsForApp.length > 0 && windowsForApp.every((w) => w.status === "minimized");
           return (
+            <Fragment key={item.appId}>
+            {index === pins.length && <DockSeparator />}
             <DockItem
-              key={item.appId}
+              reorder={index > 0 && index < pins.length ? {
+                draggable: true,
+                onDragStart: e => {
+                  e.dataTransfer.setData("application/x-k4rto-pin",item.appId);
+                  e.dataTransfer.effectAllowed = "move";
+                  setDragging(item.appId);
+                },
+                onDragOver: e => { if (dragging) e.preventDefault(); },
+                onDrop: e => {
+                  if (!dragging) return;
+                  e.preventDefault();
+                  savePins(movePin(pins,dragging,item.appId));
+                  setDragging(null);
+                },
+                onDragEnd: () => setDragging(null),
+              } : undefined}
               warm={item.appId === "music" ? warmMusic : undefined}
-              name={t(item.nameKey)}
+              name={item.appId === "music" ? "Spotify" : t(item.nameKey)}
               icon={item.icon}
               svgIcon={item.svgIcon}
               isRunning={procs.length > 0}
@@ -913,30 +941,21 @@ export function Dock({
               onContextMenu={(x, y) => openContextMenu(item.appId, x, y)}
               baseSize={BASE_SIZE}
             />
+            {index === 0 && onShowLaunchpad && (
+              <DockItem
+                name={t("dock.launchpad")}
+                svgIcon={<LaunchpadIconDock />}
+                onClick={onShowLaunchpad}
+                onContextMenu={(x,y) => setCtxMenu({x,y,items:[
+                  {label:t("menu.file.open"),action:onShowLaunchpad},
+                  ...(onShowMissionControl ? [{label:t("dock.missionControl"),action:onShowMissionControl}] : []),
+                ]})}
+                baseSize={BASE_SIZE}
+              />
+            )}
+            </Fragment>
           );
         })}
-        {/* System overlays — Launchpad + Mission Control. Sit at the end of
-            the app strip, just before the folder separator, matching macOS.
-            These are essential triggers on macOS where F3/F4 are intercepted
-            by the OS before they can reach the browser. */}
-        {onShowLaunchpad && (
-          <DockItem
-            name={t("dock.launchpad")}
-            svgIcon={<LaunchpadIconDock />}
-            onClick={() => onShowLaunchpad()}
-            onContextMenu={(x,y) => setCtxMenu({x,y,items:[{label:t("menu.file.open"),action:()=>onShowLaunchpad()}]})}
-            baseSize={BASE_SIZE}
-          />
-        )}
-        {onShowMissionControl && (
-          <DockItem
-            name={t("dock.missionControl")}
-            svgIcon={<MissionControlIconDock />}
-            onClick={() => onShowMissionControl()}
-            onContextMenu={(x,y) => setCtxMenu({x,y,items:[{label:t("menu.file.open"),action:()=>onShowMissionControl()}]})}
-            baseSize={BASE_SIZE}
-          />
-        )}
         <DockSeparator />
         {folderItemDefs.map((item) => {
           if (item.nameKey === "dock.trash") {
