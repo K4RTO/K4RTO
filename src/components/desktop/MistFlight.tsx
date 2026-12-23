@@ -468,6 +468,11 @@ void main() {
     vec2 st = vec2(.5+.47*tree.x,1.-tree.y);
     float slot = min(7.,floor((tree.z-.52)*16.6667));
     vec4 fir = texture(firs,vec2((max(0.,slot)+st.x)/8.,st.y));
+    if (mode==3) {
+      // Keep coarse mip levels from merging adjacent crowns into a flat skyline.
+      float firTip = .045+1.18*(1.-tree.y);
+      if (abs(tree.x)>mix(1.,firTip,smoothstep(8.,23.,d))) discard;
+    }
     if (fir.a < mix(.44,.21,smoothstep(10.,56.,d))) discard;
     bark = fir.r>.55;
     light = .05+.21*tree.y+.13*tree.x+.63*fir.g+.10*grain+.19*(tree.z-.7);
@@ -520,21 +525,28 @@ void main() {
         surface=mix(rock,surface,smoothstep(.46,1.72,elevation+.25*detail));
       }
     } else {
-      surface = vec3(.41,.59,.79)*shade;
-      if (tree.z>0.) surface=vec3(.03,.09,.16)+vec3(.24,.34,.47)*smoothstep(.48,.72,light);
+      surface = vec3(.33,.49,.67)*shade;
+      if (tree.z>0.) surface=vec3(.038,.099,.166)+vec3(.145,.208,.268)*smoothstep(.29,.91,light);
     }
     if (bark) surface = wood*(mode==3 ? .5 : 1.);
     else if (tree.z>0.) {
       surface *= tint;
       if (mode==1) surface += vec3(.49,.33,.21)*edgeLight;
       if (mode==2) surface += vec3(.32,.29,.09)*edgeLight;
-      if (mode==3) surface += vec3(.08,.28,.37)*edgeLight;
+      if (mode==3) surface += vec3(.055,.15,.21)*edgeLight;
     }
     if (tree.z<=0. && elevation>=0.) surface *= 1.-.58*shadow;
     if (tree.z>0. || elevation>=0.) surface=mistLight(surface,point,wind);
     vec3 air = mode==1 ? vec3(.74,.71,.81) : mode==2 ? vec3(.72,.73,.72) : vec3(.15,.33,.49);
     surface=mix(surface,air,.54*smoothstep(10.,72.,d));
     float alpha = 1.-smoothstep(30.,76.,d);
+    if (mode==3) {
+      // Project onto the mountain plate. Fade elevated silhouettes before the valley floor.
+      float skyline = 1.-smoothstep(.025,.193,-y/d);
+      float auroraVeil = smoothstep(7.,38.,d)*(.31+.46*skyline);
+      surface=mix(surface,vec3(.125,.242,.363),auroraVeil);
+      alpha *= 1.-skyline*smoothstep(10.,40.,d);
+    }
     color=vec4(surface*alpha,alpha);
     return;
   }
