@@ -88,6 +88,7 @@ in vec3 world;
 in float track;
 uniform int mode;
 uniform float phase;
+uniform sampler2D landNoise;
 out vec4 color;
 void main() {
   float d = world.z;
@@ -102,23 +103,28 @@ void main() {
   if (mode != 0) {
     float t = track * .05235987756;
     float x = world.x;
-    float detail = sin(15.*x + 184.*t)*cos(17.*x - 97.*t);
+    // Integer repeats along track keep every octave continuous at the join.
+    vec2 uv = vec2(x + y*.42, track) / 120.;
+    vec2 drift = vec2(cos(phase*3.),sin(phase*3.))*.012;
+    float detail = texture(landNoise,uv).r - .5
+      + .55*(texture(landNoise,uv*4.).r-.5)
+      + .28*(texture(landNoise,uv*13.).r-.5);
     float slope = abs(normalize(cross(dFdx(world),dFdy(world))).y);
-    float shade = clamp(.28+.52*slope+.10*detail+.09*grain,0.,1.);
+    float shade = clamp(.30+.44*slope+.24*detail,0.,1.);
     vec3 surface;
     if (mode == 1) {
-      float snow = smoothstep(.54,.8,shade-.02*(y+6.)+.08*detail);
+      float snow = smoothstep(.14,.89,shade-.028*(y+6.)+.16*detail);
       surface = mix(vec3(.15,.19,.28)*(.55+shade), vec3(.64,.71,.86),snow);
       surface += vec3(.32,.19,.09)*smoothstep(-9.,-3.,y)*shade;
       if (tree.z>0.) surface=vec3(.07,.11,.17)*(.6+light);
       surface=mix(surface,vec3(.78,.75,.85),.65*smoothstep(12.,17.,-y));
     } else if (tree.z<-.001 || y<=-9.999) {
-      float ripple = sin(73.*t + sin(x*2.+phase*2.) + phase*4.)*.04 + detail*.027;
+      float ripple = (texture(landNoise,uv*vec2(.46,6.)+drift).r-.5)*.14 + detail*.036;
       float foam = 1.-smoothstep(0.,.65,-tree.z+ripple*4.);
       if (mode==2) {
         surface = mix(vec3(.08,.22,.26),vec3(.45,.60,.63),smoothstep(12.,65.,d))+ripple;
         surface += vec3(.49,.47,.41)*foam;
-        surface += .07*pow(max(0.,sin(x*8.+137.*t+phase*7.)),8.);
+        surface += .11*smoothstep(.035,.09,ripple);
       } else {
         surface = vec3(.035,.127,.205) + ripple*.4;
         surface += vec3(.026,.25,.17)*pow(.5+.5*sin(x*.9+sin(3.*t)+phase+ripple),4.);
@@ -160,6 +166,19 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
   if (!gl.getProgramParameter(program,gl.LINK_STATUS)) { gl.deleteProgram(program); return; }
   const buffer = gl.createBuffer();
   if (!buffer) { gl.deleteProgram(program); return; }
+  const noise = gl.createTexture();
+  if (!noise) { gl.deleteBuffer(buffer); gl.deleteProgram(program); return; }
+  const size = sceneId === "mist" ? 1 : 256;
+  const pixels = new Uint8Array(size*size);
+  let seed = 29;
+  for (let i=0; i<pixels.length; i++) {
+    seed = Math.imul(seed,1664525)+1013904223;
+    pixels[i] = seed >>> 24;
+  }
+  gl.bindTexture(gl.TEXTURE_2D,noise);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,size,size,0,gl.RED,gl.UNSIGNED_BYTE,pixels);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   const {data,rows} = terrain(sceneId);
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
@@ -189,7 +208,7 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
         gl.drawArrays(gl.TRIANGLES,first,last-first);
       }
     },
-    dispose() { gl.deleteBuffer(buffer); gl.deleteProgram(program); },
+    dispose() { gl.deleteTexture(noise); gl.deleteBuffer(buffer); gl.deleteProgram(program); },
   };
 }
 

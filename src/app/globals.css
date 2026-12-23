@@ -1285,7 +1285,7 @@ html[data-reduce-motion=true] :is(.launch-surface,.mission-surface,.launch-surfa
   box-shadow:inset 0 1px 1px #fff9,inset 0 0 0 1px #fff5,inset 0 -1px 1px #101b3c14;
 }
 .studio-scene {
-  position:absolute;width:100%;aspect-ratio:16/9;left:0;top:72%;transform:translateY(-72%);z-index:-1;
+  position:absolute;width:100%;aspect-ratio:16/9;left:0;top:64%;transform:translateY(-64%);z-index:-1;
   background:linear-gradient(90deg,#f8f4edc9,transparent 60%),url(/System/studio.webp) center/100% 100%;
 }
 .studio-screen {
@@ -1293,7 +1293,10 @@ html[data-reduce-motion=true] :is(.launch-surface,.mission-surface,.launch-surfa
   clip-path:polygon(14.1% 3.7%,100% 0,87.7% 100%,0 89%);
 }
 [data-theme=dark] .mist-feature {color:#fafbff;background:#101721}
-[data-theme=dark] .studio-scene {background-image:url(/System/studio-night.webp)}
+[data-theme=dark] .studio-scene {background:url(/System/studio-night.webp) center/100% 100%}
+@media (max-height:500px) and (pointer:coarse) {
+  .mobile-home .mist-feature {width:min(100%,320px);align-self:center}
+}
 .studio-label {display:flex;align-items:center;gap:5px;font-size:clamp(12px,4cqw,16px);font-weight:640}
 .studio-label svg {width:1.25em;height:1.25em}
 .mist-feature strong {font-size:clamp(24px,10.4cqw,42px);line-height:1.1;letter-spacing:-.055em;font-weight:760}
