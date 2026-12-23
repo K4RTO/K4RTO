@@ -117,6 +117,17 @@ export default function TextEdit({ meta, windowId }: AppComponentProps) {
     setFilename(meta?.fileName ?? path.split("/").pop() ?? null);
     setModified(false);
   }, [fs, meta?.fileName, meta?.filePath]);
+  function download(formatted:boolean) {
+    const pre=document.createElement("pre");
+    pre.textContent=content;
+    pre.style.cssText="font-size:"+fontSize+"px;font-weight:"+(bold?700:400)+";font-style:"+(italic?"italic":"normal")+";text-decoration:"+(underline?"underline":"none")+";white-space:"+(wrap?"pre-wrap":"pre");
+    const link=document.createElement("a");
+    link.href=URL.createObjectURL(new Blob([formatted?'<meta charset="utf-8">'+pre.outerHTML:content],{type:formatted?"text/html":"text/plain"}));
+    link.download=(filename||t("textedit.untitled")).replace(/\.[^.]+$/,"")+(formatted?".html":".txt");
+    link.click();
+    window.dispatchEvent(new CustomEvent("os:notice",{detail:(zh?"开始下载 ":"Download started · ")+link.download}));
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  }
 
   function tbBtn(active: boolean, onClick: () => void, label: React.ReactNode) {
     return (
@@ -157,7 +168,9 @@ export default function TextEdit({ meta, windowId }: AppComponentProps) {
         </div>
       </div>
 
-      <div className="flex items-center gap-3 px-4 py-2 text-xs text-white/75 bg-[#222834]">
+      <div className="flex items-center overflow-x-auto whitespace-nowrap gap-3 px-4 py-2 text-xs text-white/75 bg-[#222834]">
+        <button onClick={()=>download(false)}>{zh?"导出":"Export"} TXT</button>
+        <button onClick={()=>download(true)}>HTML</button>
         <input ref={search} type="search" className="rounded px-2 py-1 bg-white/10" placeholder={t("menu.edit.find")} value={query} onChange={e => setQuery(e.target.value)}
           onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) findNext(e.shiftKey); }} />
         <button className="disabled:opacity-30" disabled={!query || !content.toLowerCase().includes(query.toLowerCase())} onClick={() => findNext(true)}>{zh ? "上一处" : "Previous"} ↑</button>

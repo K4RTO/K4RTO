@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import type { AppComponentProps } from "@/apps/registry";
 import { GamePanel } from "@/components/shared/GamePanel";
+import { skins, useProgress } from "@/apps/arcade/progress";
 import { useSystem, useT } from "@/contexts/SystemContext";
 
 /**
@@ -187,6 +188,13 @@ const CHALLENGES = [
   { target: 32, limit: 26 },
   { target: 64, limit: 46 },
   { target: 128, limit: 82 },
+  { target: 128, limit: 68 },
+  { target: 256, limit: 156 },
+  { target: 256, limit: 130 },
+  { target: 512, limit: 310 },
+  { target: 512, limit: 260 },
+  { target: 1024, limit: 595 },
+  { target: 2048, limit: 1140 },
 ];
 
 function moveStatus(board: Board, moves: number, target: number, limit: number, keepPlaying: boolean): Status {
@@ -218,8 +226,11 @@ export default function Game2048(_props: AppComponentProps) {
   // doesn't keep re-appearing after the user dismisses it.
   const [keepPlaying, setKeepPlaying] = useState(false);
 
-  const [previous, setPrevious] = useState<{ board: Board; score: number } | null>(null);
+  const accent = skins[useProgress().skin];
+  const [combo, setCombo] = useState(0);
+  const [previous, setPrevious] = useState<{ board: Board; score: number; combo: number } | null>(null);
   function reset(nextLevel: number) {
+    setCombo(0);
     setLevel(nextLevel);
     setMoves(0);
     setSpawnedCells(new Set());
@@ -260,10 +271,12 @@ export default function Game2048(_props: AppComponentProps) {
 
       // Single state commit per logical move — board, score, best, animation
       // markers, and status all happen here in sequence, no nesting.
-      setPrevious({ board: boardRef.current, score });
+      setPrevious({ board: boardRef.current, score, combo });
       setBoard(next);
       setMoves(moves + 1);
-      const newScore = score + result.gained;
+      const streak = level && result.gained ? Math.min(5, combo + 1) : 0;
+      setCombo(streak);
+      const newScore = score + result.gained * Math.max(1, streak);
       setScore(newScore);
       if (!level && newScore > best) {
         setBest(newScore);
@@ -279,7 +292,7 @@ export default function Game2048(_props: AppComponentProps) {
 
       setStatus(moveStatus(next, moves + 1, target, limit, keepPlaying));
     },
-    [status, keepPlaying, score, best, moves, level, target, limit],
+    [status, keepPlaying, score, best, moves, level, target, limit, combo],
   );
 
   // Keyboard input — global keydown so the game responds even when the inner
@@ -354,12 +367,13 @@ export default function Game2048(_props: AppComponentProps) {
       <div className="flex items-center justify-between flex-shrink-0">
         <button className="tile-undo" onClick={newGame} title={t("game2048.newGame")}
           aria-label={t("game2048.newGame")} style={{ fontSize: 20, width: 38 }}>↻</button>
-        <ScorePill label={t("game2048.score")} value={score} />
+        <ScorePill label={combo > 1 ? (zh ? "连击 ×" : "Combo ×") + combo : t("game2048.score")} value={score} />
         <ScorePill label={level ? (zh ? "最大" : "Peak") : t("game2048.best")} value={level ? Math.max(...board.flat()) : best} />
         <button data-game-control="undo" className="tile-undo" disabled={!previous || status !== "playing"} onClick={() => {
           if (!previous) return;
           setBoard(previous.board);
           setScore(previous.score);
+          setCombo(previous.combo);
           setMoves(moves - 1);
           setSpawnedCells(new Set());
           setMergedCells(new Set());
@@ -403,7 +417,7 @@ export default function Game2048(_props: AppComponentProps) {
                 // spawn target in the same tick).
                 className={isMerge ? "tile-pop" : isSpawn ? "tile-spawn" : undefined}
                 style={{
-                  background: color.bg,
+                  background: v === 2 ? accent : color.bg,
                   color: color.fg,
                   borderRadius: "15%",
                   backgroundImage: v ? "linear-gradient(155deg,#fff5,transparent 48%,#712e1515)" : undefined,

@@ -133,8 +133,9 @@ export default function Clock({ windowId }: AppComponentProps) {
   const [view, setView] = useState("world");
   const [now, setNow] = useState(Date.now);
   const [alarmTime, setAlarmTime] = useState("07:00");
-  const [alarm, setAlarm] = useState<number | null>(null);
-  const ringing = alarm !== null && now >= alarm;
+  const [alarms, setAlarms] = useState<number[]>([]);
+  const alarm = alarms[0];
+  const ringing = alarm !== undefined && now >= alarm;
   const [started, setStarted] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [laps, setLaps] = useState<number[]>([]);
@@ -144,6 +145,19 @@ export default function Clock({ windowId }: AppComponentProps) {
   const duration = Number(seconds) * 1000;
   const remaining = deadline === null ? paused ?? duration : Math.max(0, deadline - now);
   const finished = deadline !== null && remaining === 0;
+  const countdown = deadline !== null && !finished ? formatDuration(Math.ceil(remaining/1000)*1000).split(".")[0] : "";
+  useEffect(()=>{
+    if(deadline!==null) window.dispatchEvent(new CustomEvent("os:timer",{detail:countdown}));
+  },[countdown,deadline]);
+  useEffect(()=>{
+    if(deadline!==null) return ()=>{window.dispatchEvent(new CustomEvent("os:timer",{detail:""}))};
+  },[deadline]);
+  useEffect(()=>{
+    if (ringing) window.dispatchEvent(new CustomEvent("os:notice",{detail:t("menu.clock.alarm")+" · "+new Date(alarm).toLocaleTimeString(locale)}));
+  },[ringing,alarm]);
+  useEffect(()=>{
+    if (finished) window.dispatchEvent(new CustomEvent("os:notice",{detail:zh?"计时结束":"Time’s up"}));
+  },[finished]);
   const watch = elapsed + (started === null ? 0 : Math.max(0, now - started));
   const fast = view === "stopwatch" && started !== null;
   useEffect(() => {
@@ -189,8 +203,8 @@ export default function Clock({ windowId }: AppComponentProps) {
           ))}
         </div>
         {ringing && <div role="alert" className="flex items-center justify-center gap-4 bg-orange-400 py-2 text-black">
-          {t("menu.clock.alarm")} · {alarmTime}
-          <button className="rounded-full bg-black/10 px-3" onClick={() => setAlarm(null)}>{zh ? "关闭" : "Dismiss"}</button>
+          {t("menu.clock.alarm")} · {new Date(alarm).toLocaleTimeString(locale)}
+          <button className="rounded-full bg-black/10 px-3" onClick={() => setAlarms(list=>list.slice(1))}>{zh ? "关闭" : "Dismiss"}</button>
         </div>}
         {finished && <button aria-live="assertive" className="w-full bg-orange-400 py-2 text-black" onClick={() => setDeadline(null)}>
           {zh ? "计时结束 · 关闭" : "Time’s up · Dismiss"}
@@ -199,17 +213,24 @@ export default function Clock({ windowId }: AppComponentProps) {
       {view === "alarm" && (
         <div className="flex flex-col items-center gap-5 py-8">
           <input type="time" className="rounded-xl bg-white/10 p-3 text-4xl tabular-nums [color-scheme:dark]"
-            aria-label={t("menu.clock.alarm")} value={alarmTime} disabled={alarm !== null} onChange={e => setAlarmTime(e.target.value)} />
-          {alarm !== null && <output>{new Date(alarm).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}</output>}
-          {!ringing && <button className={control} disabled={!alarmTime}
-            onClick={() => setAlarm(alarm === null ? nextAlarm(alarmTime, Date.now()) : null)}>
-            {alarm === null ? zh ? "设置闹钟" : "Set alarm" : zh ? "取消闹钟" : "Cancel alarm"}
-          </button>}
+            aria-label={t("menu.clock.alarm")} value={alarmTime} onChange={e => setAlarmTime(e.target.value)} />
+          <button className={control} disabled={!alarmTime} onClick={()=>{
+            const stamp=nextAlarm(alarmTime,Date.now());
+            setAlarms(list=>Array.from(new Set([...list,stamp])).sort((a,b)=>a-b));
+          }}>{zh ? "设置闹钟" : "Set alarm"}</button>
+          {alarms.map(stamp=><div key={stamp}>
+            {new Date(stamp).toLocaleString(locale, {dateStyle:"medium",timeStyle:"short"})}
+            <button className="ml-4 text-orange-300" onClick={()=>setAlarms(list=>list.filter(v=>v!==stamp))}>{zh?"取消闹钟":"Cancel alarm"}</button>
+          </div>)}
           <small className="text-white/60">{zh ? "一次性闹钟 · 仅在时钟打开时显示视觉提醒" : "One-time visual alert while Clock is open"}</small>
         </div>
       )}
       {view === "timer" && (
         <div className="flex flex-col items-center gap-5 py-8">
+          <div className="flex gap-3">
+            {[25,5,15].map(min=><button key={min} className={control} disabled={deadline!==null||paused!==null}
+              onClick={()=>setSeconds(String(min*60))}>{min===25?(zh?"番茄专注":"Pomodoro"):(zh?"休息":"Break")} · {min}m</button>)}
+          </div>
           <label>{zh ? "秒" : "Seconds"} <input className="w-24 rounded-md bg-white/10 p-1" type="number" min="1" max="86400" value={seconds}
             disabled={deadline !== null || paused !== null} onChange={e => setSeconds(e.target.value)} /></label>
           <output className="text-6xl font-light tabular-nums text-orange-300">{duration >= 1000 && duration <= 86400000 && Number.isInteger(Number(seconds)) ? formatDuration(Math.ceil(remaining / 1000) * 1000) : "—"}</output>
@@ -251,6 +272,16 @@ export default function Clock({ windowId }: AppComponentProps) {
         className="grid p-4 gap-3"
         style={{ gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))" }}
       >
+        <svg role="img" aria-label={zh?"世界时区示意图":"World time zones"} viewBox="0 0 360 155" className="col-span-full h-40 w-full rounded-xl bg-slate-900">
+          <path fill="#334961" d="M12 34L63 15 108 30 121 45 90 54 83 68 98 81 72 66 58 51 30 40ZM98 80L125 82 146 98 114 145 110 117 98 102ZM125 10L165 14 144 31ZM162 59L190 51 217 65 231 87 215 114 200 125 186 91 164 88ZM169 48L195 22 211 32 244 15 345 22 304 58 294 83 276 68 257 85 246 64 228 74 203 49ZM293 105L323 99 334 122 302 132 292 119Z"/>
+          {CITIES.map((city,i)=>{
+            const [x,y]=[[294,67],[296,50],[329,125],[62,56],[106,49],[180,38],[182,42]][i];
+            const clock=getTimeInTz(city.tz,locale);
+            return <circle key={city.key} cx={x} cy={y} r="2.5" fill={clock.h<6||clock.h>=20?"#8ebdff":"#ffc24a"}>
+              <title>{t(city.labelKey)} · {clock.timeStr}</title>
+            </circle>
+          })}
+        </svg>
         {CITIES.map((city) => {
           const { h, m, s, timeStr, dateStr, diff } = getTimeInTz(city.tz, locale);
           const isNight = h < 6 || h >= 20;

@@ -304,7 +304,7 @@ function AppearancePane() {
 
       <SectionLabel>{t("appearance.section.accentColor")}</SectionLabel>
       <SettingsCard className="mb-5">
-        <div className="flex items-center gap-4 px-5 py-4">
+        <div className="flex flex-wrap items-center gap-4 px-5 py-4">
           {ACCENT_COLOR_KEYS.map(a => {
             const active = sys.accent.toLowerCase() === a.color.toLowerCase();
             return (
@@ -326,6 +326,10 @@ function AppearancePane() {
               />
             );
           })}
+          <label className="flex items-center gap-2 text-xs">
+            <input type="color" value={sys.accent} onChange={e => sys.setAccent(e.target.value)} />
+            {sys.lang === "zh" ? "自定义" : "Custom"} · {sys.accent}
+          </label>
         </div>
       </SettingsCard>
 
@@ -404,7 +408,7 @@ function WallpaperPane() {
 }
 
 function supported(pane: Pane) {
-  return !["wifi","bluetooth","vpn","siri","notif","battery"].includes(pane.id);
+  return !["wifi","bluetooth","vpn","siri","battery"].includes(pane.id);
 }
 
 function WebPane({pane}:{pane:Pane}) {
@@ -430,6 +434,7 @@ function WebPane({pane}:{pane:Pane}) {
     <h1 className="mb-6 text-2xl font-bold">{t(pane.labelKey)}</h1>
     <SettingsCard>
       {info && <Row label={pane.id==="screenTime"?(zh?"本页打开时间":"Time since page load"):t(pane.labelKey)}>{info}</Row>}
+      {pane.id==="notif" && <Row label={zh?"通知中心":"Notifications"}><button onClick={()=>window.dispatchEvent(new Event("os:notifications"))}>{zh?"打开":"Open"} ↗</button></Row>}
       {pane.id==="desktop" && <>{toggle("widgets",zh?"桌面小组件":"Desktop widgets")}{toggle("magnify",zh?"程序坞放大":"Dock magnification")}</>}
       {pane.id==="accessibility" && <>{toggle("reduceMotion",zh?"减少动态效果":"Reduce motion")}{toggle("highContrast",zh?"增强对比度":"Increase contrast")}</>}
       {pane.id==="displays" && toggle("dim",zh?"调暗墙纸":"Dim wallpaper")}

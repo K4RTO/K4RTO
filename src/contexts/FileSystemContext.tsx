@@ -3,6 +3,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useState,
   useCallback,
   type ReactNode,
@@ -132,7 +133,10 @@ function loadOrInit(): FsState {
 function persist(state: FsState) {
   try {
     localStorage.setItem(LS_KEY, JSON.stringify(state));
-  } catch {}
+    queueMicrotask(()=>window.dispatchEvent(new CustomEvent("os:storage",{detail:true})));
+  } catch {
+    queueMicrotask(()=>window.dispatchEvent(new CustomEvent("os:storage",{detail:false})));
+  }
 }
 
 function parentOf(p: string): string {
@@ -173,6 +177,12 @@ function makeEntry(path: string, type: "file" | "dir", content = ""): FsEntry {
 
 export function FileSystemProvider({ children }: { children: ReactNode }) {
   const [fs, setFs] = useState<FsState>(loadOrInit);
+  const [unsaved,warn]=useState(false);
+  useEffect(()=>{
+    const listener=(e:Event)=>warn(!(e as CustomEvent).detail);
+    window.addEventListener("os:storage",listener);
+    return ()=>window.removeEventListener("os:storage",listener);
+  },[]);
 
   const update = useCallback((fn: (prev: FsState) => FsState) => {
     setFs((prev) => {
@@ -270,6 +280,7 @@ export function FileSystemProvider({ children }: { children: ReactNode }) {
 
   const rename = useCallback(
     (oldPath: string, newPath: string) => {
+      window.dispatchEvent(new Event("os:move"));
       update((prev) => {
         const entry = prev[oldPath];
         if (!entry) return prev;
@@ -325,6 +336,7 @@ export function FileSystemProvider({ children }: { children: ReactNode }) {
       // Refuse to trash the trash itself or things inside it (no-op + log avoidance).
       if (path === TRASH_DIR || path.startsWith(`${TRASH_DIR}/`)) return null;
 
+      window.dispatchEvent(new Event("os:move"));
       // Compute everything inside the functional setter so we always work
       // against the freshest state (not the captured-closure snapshot). The
       // setter's return value is the new state; we use a ref to thread the
@@ -457,6 +469,7 @@ export function FileSystemProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
+      {unsaved && <div role="alert" className="fixed bottom-24 left-4 z-[100005] rounded-lg bg-red-900 p-3 text-sm text-white">未保存，请先导出文档 · Storage unavailable. Export before closing.</div>}
     </FileSystemContext.Provider>
   );
 }

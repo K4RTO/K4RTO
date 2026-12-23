@@ -15,6 +15,8 @@ interface CalEvent {
   date: string;   // "YYYY-MM-DD"
   title: string;
   time?: string;  // "HH:mm" or undefined for all-day
+  repeat?: string;
+  remind?: boolean;
 }
 
 const LS_EVENTS = "k4rto.calendar.events";
@@ -34,6 +36,13 @@ function loadEvents(): CalEvent[] {
   } catch { return []; }
 }
 
+function occurs(event: CalEvent, day: string) {
+  if (day === event.date) return true;
+  if (day < event.date) return false;
+  return event.repeat === "daily" ||
+    (event.repeat === "weekly" && (Date.parse(day)-Date.parse(event.date)) % 604800000 === 0) ||
+    (event.repeat === "monthly" && day.slice(-2) === event.date.slice(-2));
+}
 function daysInMonth(y: number, m: number) { return new Date(y, m + 1, 0).getDate(); }
 function firstDay(y: number, m: number) { return new Date(y, m, 1).getDay(); }
 
@@ -87,13 +96,35 @@ export default function Calendar({ windowId }: AppComponentProps) {
     try { localStorage.setItem(LS_EVENTS, JSON.stringify(events)); } catch { /* ignore */ }
   }, [events]);
 
-  /** Map of "YYYY-MM-DD" → events on that day. Pre-computed so every
-   *  cell render is O(1) instead of O(events) scanning the array. */
+  const notified = useRef(new Set<string>());
+  useEffect(()=>{
+    function check() {
+      const now = new Date();
+      const day = dateKey(now.getFullYear(),now.getMonth(),now.getDate());
+      for(const event of events) {
+        const key = event.id + day;
+        if(event.remind && occurs(event,day) && event.time === now.toTimeString().slice(0,5) && !notified.current.has(key)){
+          notified.current.add(key);
+          window.dispatchEvent(new CustomEvent("os:notice",{detail:event.time+" · "+event.title}));
+        }
+      }
+    }
+    check();
+    const timer = setInterval(check,15000);
+    return ()=>clearInterval(timer);
+  },[events]);
+  const holidays: Record<string,string> = lang==="zh" ? {"01-01":"元旦","05-01":"劳动节","10-01":"国庆节","12-25":"圣诞节"} :
+    {"01-01":"New Year’s Day","05-01":"Labour Day","10-01":"China National Day","12-25":"Christmas"};
   const eventsByDay = useMemo(() => {
     const m = new Map<string, CalEvent[]>();
-    for (const e of events) {
-      const arr = m.get(e.date);
-      if (arr) arr.push(e); else m.set(e.date, [e]);
+    for(let month=-1;month<=12;month++){
+      const start=new Date(vy,month,1);
+      const year=start.getFullYear(), idx=start.getMonth();
+      for(let d=1;d<=daysInMonth(year,idx);d++){
+        const key=dateKey(year,idx,d);
+        const matches=events.filter(e=>occurs(e,key));
+        if(matches.length) m.set(key,matches);
+      }
     }
     // Sort each day's events: timed entries first (chronologically), then all-day.
     for (const arr of m.values()) {
@@ -105,11 +136,13 @@ export default function Calendar({ windowId }: AppComponentProps) {
       });
     }
     return m;
-  }, [events]);
+  }, [events,vy]);
 
   // New-event form state — only relevant when sel is set.
   const [newTitle, setNewTitle] = useState("");
   const [newTime, setNewTime] = useState("");
+  const [repeat,setRepeat]=useState("");
+  const [remind,setRemind]=useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const validTime = !newTime || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(newTime);
   function addEvent() {
@@ -119,6 +152,7 @@ export default function Calendar({ windowId }: AppComponentProps) {
       date: dateKey(sel.year, sel.month, sel.day),
       title: newTitle.trim(),
       time: newTime || undefined,
+      repeat, remind: !!newTime && remind,
     };
     setEvents(prev => [...prev, ev]);
     setNewTitle("");
@@ -238,7 +272,8 @@ export default function Calendar({ windowId }: AppComponentProps) {
                   )}
                   {list.map(ev => (
                     <div
-                      key={ev.id}
+                      key={ev.id} draggable={!ev.repeat}
+                      onDragStart={e=>e.dataTransfer.setData("application/x-calendar-event",ev.id)}
                       className="group break-all"
                       style={{
                         display: "flex",
@@ -252,7 +287,7 @@ export default function Calendar({ windowId }: AppComponentProps) {
                       <span style={{ width: 6, height: 6, borderRadius: "50%", backgroundColor: "#ff453a", marginTop: 5, flexShrink: 0 }} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         {ev.time && <span style={{ color: "rgba(255,255,255,0.55)", fontSize: 11, marginRight: 4 }}>{ev.time}</span>}
-                        <span>{ev.title}</span>
+                        <span>{ev.repeat && "↻ "}{ev.title}</span>
                       </div>
                       <button
                         onClick={() => deleteEvent(ev.id)}
@@ -283,6 +318,10 @@ export default function Calendar({ windowId }: AppComponentProps) {
                         }}
                       />
                       {!validTime && <small className="text-orange-300">00:00 – 23:59</small>}
+                      <select className="rounded bg-neutral-700 p-1 text-xs" aria-label={lang==="zh"?"重复":"Repeat"} value={repeat} onChange={e=>setRepeat(e.target.value)}>
+                        {["","daily","weekly","monthly"].map((v,i)=><option key={v} value={v}>{(lang==="zh"?["不重复","每天","每周","每月"]:["Once","Daily","Weekly","Monthly"])[i]}</option>)}
+                      </select>
+                      {newTime && <label className="text-xs"><input type="checkbox" checked={remind} onChange={e=>setRemind(e.target.checked)}/> {lang==="zh"?"日历打开时提醒":"Alert while open"}</label>}
                       <div style={{ display: "flex", gap: 4 }}>
                         <input
                           type="text"
@@ -388,16 +427,22 @@ export default function Calendar({ windowId }: AppComponentProps) {
               const k = dateKey(c.year, c.month, c.day);
               const dayEvents = eventsByDay.get(k) ?? [];
               return (
-                <button key={i} aria-label={k} aria-pressed={isSel(c)} onClick={() => selectDate(c)} style={{ display: "flex", flexDirection: "column", alignItems: "stretch", padding: 4, borderRadius: 9, background: isSel(c) ? "#357ff52b" : c.current ? "#ffffff09" : "transparent", minHeight: 0, overflow: "hidden" }}>
+                <button key={i} aria-label={k} onDragOver={e=>e.preventDefault()} onDrop={e=>{
+                  e.preventDefault();
+                  const id=e.dataTransfer.getData("application/x-calendar-event");
+                  setEvents(list=>list.map(ev=>ev.id===id&&!ev.repeat?{...ev,date:k}:ev));
+                }} aria-pressed={isSel(c)} onClick={() => selectDate(c)} style={{ display: "flex", flexDirection: "column", alignItems: "stretch", padding: 4, borderRadius: 9, background: isSel(c) ? "#357ff52b" : c.current ? "#ffffff09" : "transparent", minHeight: 0, overflow: "hidden" }}>
                   <div style={{ display: "flex", justifyContent: "flex-end" }}>
                     <DayDot c={c} size={30} />
                   </div>
+                  {holidays[k.slice(-5)] && <small className="truncate text-[10px] text-orange-300">{holidays[k.slice(-5)]}</small>}
                   {/* Event dots — keep to 3 visible plus a "+N" overflow badge. */}
                   {dayEvents.length > 0 && (
                     <div style={{ marginTop: 2, display: "flex", flexWrap: "wrap", gap: 2, alignItems: "center" }}>
                       {dayEvents.slice(0, 3).map(ev => (
                         <span
-                          key={ev.id}
+                          key={ev.id} draggable={!ev.repeat}
+                          onDragStart={e=>e.dataTransfer.setData("application/x-calendar-event",ev.id)}
                           title={`${ev.time ? ev.time + " " : ""}${ev.title}`}
                           style={{
                             width: 6,

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import type { AppComponentProps } from "@/apps/registry";
 import { GamePanel } from "@/components/shared/GamePanel";
+import { skins, useProgress } from "@/apps/arcade/progress";
 import { useSystem, useT } from "@/contexts/SystemContext";
 
 /**
@@ -69,11 +70,12 @@ function randomFreeCell(snake: Point[]): Point {
 function rocks(stage: number): Point[] {
   if (!stage) return [];
   const cells: Point[] = [];
-  for (let i = 0; i < stage + 2; i++) {
+  for (let i = 0; i < Math.min(stage + 2, 9); i++) {
     cells.push({x: 3 + i, y: 5}, {x: 16 - i, y: 14});
-    if (stage > 1) cells.push({x: 14, y: 3 + i}, {x: 5, y: 16 - i});
+    if (stage > 1 && i < 6) cells.push({x: 14, y: 3 + i}, {x: 5, y: 16 - i});
   }
-  if (stage === 3) cells.push({x: 10, y: 8}, {x: 10, y: 9}, {x: 10, y: 10});
+  if (stage >= 3) cells.push({x: 11, y: 8}, {x: 11, y: 9}, {x: 11, y: 10});
+  for (let i = 0; i < stage - 5; i++) cells.push({x: 2, y: 8 + i}, {x: 17, y: 11 - i});
   return cells;
 }
 
@@ -96,7 +98,9 @@ export default function Snake(_props: AppComponentProps) {
   const [status, setStatus] = useState<Status>("ready");
   const zh = useSystem().lang === "zh";
   const [stage, setStage] = useState(0);
-  const target = [0, 3, 6, 9][stage];
+  const target = stage * 3;
+  const accent = skins[useProgress().skin];
+  const golden = stage > 0 && score % 4 === 2;
   const stones = rocks(stage);
   const [wrap, setWrap] = useState(false);
   const touch = useRef<Point | null>(null);
@@ -114,15 +118,11 @@ export default function Snake(_props: AppComponentProps) {
   useEffect(() => { dirRef.current = direction; }, [direction]);
   const pendingDirRef = useRef<Direction | null>(null);
 
-  // Food position via ref so the tick effect doesn't restart every time food
-  // moves — restarting the interval caused a perceptible 110ms hesitation
-  // after eating, since the new interval would wait its full tick before
-  // firing instead of preserving whatever was left of the current tick.
-  const foodRef = useRef(food);
-  useEffect(() => { foodRef.current = food; }, [food]);
+  const snakeRef = useRef(snake);
 
   const newGame = useCallback((ready = false, next = stage) => {
     const s = startSnake();
+    snakeRef.current = s;
     setSnake(s);
     setStage(next);
     if (next) setWrap(false);
@@ -138,7 +138,7 @@ export default function Snake(_props: AppComponentProps) {
     if (status !== "playing") return;
     const obstacles = rocks(stage);
     const id = setInterval(() => {
-      setSnake((prev) => {
+        const prev = snakeRef.current;
         // Apply pending direction if it's a legal turn.
         let nextDir = dirRef.current;
         const pending = pendingDirRef.current;
@@ -160,43 +160,34 @@ export default function Snake(_props: AppComponentProps) {
         }
         if (obstacles.some(p => p.x === newHead.x && p.y === newHead.y) || newHead.x < 0 || newHead.x >= GRID || newHead.y < 0 || newHead.y >= GRID) {
           setStatus("over");
-          return prev;
+          return;
         }
         // Self collision — check against everything except the tail tip (which
         // will move out of the way this tick) UNLESS we're growing this tick.
-        const currentFood = foodRef.current;
-        const willGrow = newHead.x === currentFood.x && newHead.y === currentFood.y;
+        const willGrow = newHead.x === food.x && newHead.y === food.y;
         const bodyToCheck = willGrow ? prev : prev.slice(0, prev.length - 1);
         if (bodyToCheck.some((seg) => seg.x === newHead.x && seg.y === newHead.y)) {
           setStatus("over");
-          return prev;
+          return;
         }
 
         const newSnake = [newHead, ...prev];
         if (!willGrow) newSnake.pop();
         else {
-          setScore((s) => {
-            const ns = s + 1;
-            setBest((b) => {
-              if (ns > b) {
-                try { localStorage.setItem(STORAGE_KEY, String(ns)); } catch {}
-                return ns;
-              }
-              return b;
-            });
-            return ns;
-          });
-          if ((target && newSnake.length - 3 >= target) || newSnake.length === GRID * GRID) setStatus("won");
+          const points = score + (golden ? 2 : 1);
+          setScore(points);
+          if (!stage && points > best) {
+            setBest(points);
+            try { localStorage.setItem(STORAGE_KEY, String(points)); } catch {}
+          }
+          if ((target && points >= target) || newSnake.length === GRID * GRID) setStatus("won");
           else setFood(randomFreeCell([...newSnake, ...obstacles]));
         }
-        return newSnake;
-      });
-    }, stage ? 182 - stage * 18 : TICK_MS);
+        snakeRef.current = newSnake;
+        setSnake(newSnake);
+    }, stage ? 174 - stage * 9 : TICK_MS);
     return () => clearInterval(id);
-    // Intentionally NOT depending on food — food changes go through foodRef
-    // so the interval keeps its current cadence instead of being torn down
-    // and restarted on every eat.
-  }, [status, wrap, stage, target]);
+  }, [status, wrap, stage, target, score, golden, best, food]);
 
   const turn = useCallback((dir: Direction) => {
     pendingDirRef.current = dir;
@@ -237,7 +228,7 @@ export default function Snake(_props: AppComponentProps) {
   return (
     <div className="snake-arena">
       <GamePanel appId="snake" level={stage} onLevel={n => newGame(true, n)}
-        goal={stage ? (zh ? "果实 " : "Fruit ") + score + " / " + target : (zh ? "自由探索" : "Free play")}
+        goal={stage ? (zh ? "积分 " : "Points ") + score + " / " + target : (zh ? "自由探索" : "Free play")}
         result={status === "won" ? "won" : status === "over" ? "lost" : null} />
       <header>
         <strong>{t("snake.title")}</strong>
@@ -245,7 +236,7 @@ export default function Snake(_props: AppComponentProps) {
         <div>{t("snake.best")}<b>{best}</b></div>
       </header>
       <section>
-        {stage ? <span style={{marginRight:"auto", fontSize:12}}>{zh ? "避开岩石" : "Avoid rocks"}</span> :
+        {stage ? <span style={{marginRight:"auto", fontSize:12, color: golden ? "#ffcd45" : undefined}}>{zh ? "避开岩石 · 金果 +2" : "Dodge rocks · Gold +2"}</span> :
         <button disabled={status !== "ready" && !finished} aria-pressed={wrap}
           onClick={() => setWrap(!wrap)}>{t(wrap ? "snake.wrap" : "snake.classic")}</button>}
         {status === "playing" && <button data-game-control="pause" onClick={() => setStatus("paused")}>{t("game.pause")}</button>}
@@ -265,7 +256,7 @@ export default function Snake(_props: AppComponentProps) {
         <svg viewBox="0 0 400 400" aria-hidden="true">
           <defs>
             <radialGradient id="jade-scale" cx="35%" cy="22%" r="80%">
-              <stop stopColor="#b2ffda"/><stop offset=".53" stopColor="#26d7a5"/><stop offset="1" stopColor="#087c74"/>
+              <stop stopColor="#fff"/><stop offset=".53" stopColor={accent}/><stop offset="1" stopColor="#087c74"/>
             </radialGradient>
           </defs>
           {stones.map(p => <g key={p.x + "-" + p.y} transform={`translate(${p.x*20} ${p.y*20})`}>
@@ -279,7 +270,8 @@ export default function Snake(_props: AppComponentProps) {
             <g key={i} transform={`translate(${x * 20 + 10} ${y * 20 + 10}) rotate(${i ? 0 : angle})`}>
               {i ? <circle r={i === snake.length-1 ? 7 : 9.5} fill="url(#jade-scale)"/> :
                 <>
-                  <rect x="-10" y="-10" width="20" height="20" rx="8" fill="#b8fa79"/>
+                  <rect x="-10" y="-10" width="20" height="20" rx="8" fill={accent}/>
+                  <path d="M10 0h3l2 -2m-2 2 2 2" stroke="#ff858d" strokeWidth="1.5" fill="none"/>
                   <path d="M-7 0L-4 -4L0 0L-4 4Z" fill="#54bd66"/>
                   {[-5,5].map(y => <g key={y}><circle cx="4" cy={y} r="3.8" fill="white"/>
                     <circle cx="5" cy={y} r="2.6" fill="#092e34"/><circle cx="5" cy={y-1} r=".9" fill="white"/></g>)}
@@ -287,7 +279,8 @@ export default function Snake(_props: AppComponentProps) {
             </g>
           ))}
           {status !== "won" && <g transform={`translate(${food.x * 20 + 10} ${food.y * 20 + 10})`}>
-            <circle r="8" fill="#ff636e" style={{ filter: "drop-shadow(0 0 7px #ff627699)" }} />
+            <circle r="8" fill={golden ? "#ffcd45" : "#ff636e"} style={{ filter: "drop-shadow(0 0 7px #ff627699)" }} />
+            {golden && <path d="M0 -5L2 -1L6 0L2 2L0 6L-2 2L-6 0L-2 -1Z" fill="#fff"/>}
             <circle cx="-3" cy="-3" r="2" fill="#ffd3bc" />
             <path d="M0 -6 Q0 -11 7 -10 Q6 -5 0 -6" fill="#aced74"/>
           </g>}

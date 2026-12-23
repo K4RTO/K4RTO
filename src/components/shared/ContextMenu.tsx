@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { useT } from "@/contexts/SystemContext";
 import { createPortal } from "react-dom";
@@ -11,6 +11,7 @@ export interface MenuItem {
   shortcut?: string;
   disabled?: boolean;
   reason?: string;
+  children?: MenuItem[];
   separator?: boolean;
 }
 
@@ -35,6 +36,8 @@ export function moveMenuFocus(e: React.KeyboardEvent<HTMLDivElement>) {
 export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
+  const [branch,enter]=useState<MenuItem|null>(null);
+  const entries=branch?.children?[{label:"‹  "+branch.label,action:()=>enter(null)},...branch.children]:items;
 
   useLayoutEffect(() => {
     const menu = ref.current!;
@@ -45,12 +48,12 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [x, y, items]);
+  }, [x, y, items,branch]);
 
   useLayoutEffect(() => {
     const menu = ref.current!;
     menu.querySelector<HTMLButtonElement>("button:enabled")?.focus({ preventScroll: true });
-  }, []);
+  }, [branch]);
 
   useLayoutEffect(() => {
     const menu = ref.current!;
@@ -59,6 +62,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     }
     function escape(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
+      if(e.key==="ArrowLeft")enter(null);
     }
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape);
@@ -77,22 +81,27 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
       className="system-popover menu-list fixed z-[99999] min-w-[220px] select-none"
       onContextMenu={e => { e.preventDefault(); e.stopPropagation(); }}
     >
-      {items.map((item, i) => item.separator ? (
+      {entries.map((item, i) => item.separator ? (
         <div key={i} className="my-1 mx-3 h-px bg-white/15" />
       ) : (
         <button
           key={i}
           type="button"
           role="menuitem"
-          title={item.disabled || !item.action ? item.reason ?? t("menu.notAvailable") : undefined}
-          disabled={!!item.disabled || !item.action}
+          aria-haspopup={item.children?"menu":undefined}
+          onKeyDown={e=>{if(item.children&&e.key==="ArrowRight")enter(item);}}
+          title={item.disabled || (!item.action&&!item.children) ? item.reason ?? t("menu.notAvailable") : undefined}
+          disabled={!!item.disabled || (!item.action&&!item.children)}
           onClick={e => {
             e.stopPropagation();
+            if(item.children){enter(item);return;}
+            if(branch && i===0){enter(null);return;}
             item.action?.();
             onClose();
           }}
         >
           <span>{item.label}</span>
+          {item.children && <span>›</span>}
           {item.shortcut && <span className="text-xs opacity-70 ml-5">{item.shortcut}</span>}
         </button>
       ))}

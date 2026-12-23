@@ -1,6 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import DOMPurify from "dompurify";
+
+const richPrefix = "K4RTO_WORD_V1\n";
+function cleanDocument(html:string) {
+  return DOMPurify.sanitize(html,{
+    ALLOWED_TAGS:["b","strong","i","em","u","br","p","div","span","table","tbody","tr","td","th","ul","ol","li"],
+    ALLOWED_ATTR:["align","border","cellpadding"],
+  });
+}
 import type { AppComponentProps } from "@/apps/registry";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import { useFileSystemOptional } from "@/contexts/FileSystemContext";
@@ -43,6 +52,7 @@ export default function Word({ windowId }: AppComponentProps) {
   const [underline, setUnderline] = useState(false);
   const [align, setAlign] = useState<Align>("left");
   const [fontSize, setFontSize] = useState(14);
+  const [landscape,setLandscape]=useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -52,8 +62,13 @@ export default function Word({ windowId }: AppComponentProps) {
     if (!fs || !filePath) return;
     const raw = fs.readFile(filePath);
     if (raw !== null && !raw.startsWith("__public:")) {
-      setContent(raw);
-      if (editorRef.current) editorRef.current.innerText = raw;
+      if (raw.startsWith(richPrefix) && editorRef.current) {
+        editorRef.current.innerHTML = cleanDocument(raw.slice(richPrefix.length));
+        setContent(editorRef.current.innerText);
+      } else {
+        setContent(raw);
+        if (editorRef.current) editorRef.current.innerText = raw;
+      }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fs]);
@@ -81,7 +96,8 @@ export default function Word({ windowId }: AppComponentProps) {
       setSavedPath(path);
       dispatch({ type: "SET_TITLE", id: windowId, title: path.split("/").pop()! });
     }
-    fs.writeFile(path, content);
+    const html=editorRef.current?.innerHTML;
+    fs.writeFile(path, html && /<(table|b|i|u|strong|em)\b/i.test(html) ? richPrefix+cleanDocument(html) : content);
     setModified(false);
   }, [fs, filePath, content, savedPath, zh, dispatch, windowId, fileName]);
 
@@ -94,10 +110,12 @@ export default function Word({ windowId }: AppComponentProps) {
     const page = frame.contentDocument;
     const target = frame.contentWindow;
     if (!page || !target) { frame.remove(); return; }
-    // Only plain text is copied. Pasted markup, external resources and the desktop stay out.
     page.body.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;font-family:Georgia,serif;line-height:1.7";
     page.body.style.fontSize = fontSize + "px";
-    page.body.textContent = content;
+    const style=page.createElement("style");
+    style.textContent="@page { size:A4 "+(landscape?"landscape":"portrait")+"; margin:18mm } table{width:100%;border-collapse:collapse}td{padding:6px;border:1px solid #666}";
+    page.head.append(style);
+    page.body.innerHTML=cleanDocument(editorRef.current?.innerHTML ?? "");
     target.addEventListener("afterprint", () => frame.remove(), { once: true });
     window.setTimeout(() => frame.remove(), 60000);
     target.print();
@@ -196,7 +214,7 @@ export default function Word({ windowId }: AppComponentProps) {
           onKeyDown={e => { if (e.key === "Enter") findNext(); }}
           className="rounded bg-white/15 px-2 py-1 text-white text-xs w-32" placeholder={t("menu.edit.find")} />
         <button disabled={!query} className="mx-2 text-white disabled:opacity-40" onClick={findNext} title={t("menu.edit.find")}>↓</button>
-        <button disabled={!content.trim()} onClick={printDocument} className="mr-3 text-xs text-white disabled:opacity-40">{t("menu.file.print").replace(/…$/, "")}</button>
+        <button disabled={!content.trim()} onClick={printDocument} className="mr-3 text-xs text-white disabled:opacity-40">{t("menu.file.print").replace(/…$/, "")} / PDF</button>
         <button disabled={!fs}
           onClick={handleSave}
           className="flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px]"
@@ -241,6 +259,11 @@ export default function Word({ windowId }: AppComponentProps) {
         {ribbonBtn(align === "left",   () => setAlignment("left"),   <AlignLeftIcon />,   t("word.ribbon.alignLeft"))}
         {ribbonBtn(align === "center", () => setAlignment("center"), <AlignCenterIcon />, t("word.ribbon.center"))}
         {ribbonBtn(align === "right",  () => setAlignment("right"),  <AlignRightIcon />,  t("word.ribbon.alignRight"))}
+        <button className="px-2 text-xs text-neutral-800" onMouseDown={e=>e.preventDefault()}
+          onClick={()=>{execCmd("insertHTML",'<table border="1"><tbody>'+('<tr>'+'<td>…</td>'.repeat(3)+'</tr>').repeat(3)+'</tbody></table><p><br></p>');handleInput()}}>
+          {zh?"插入表格":"Table"} 3×3
+        </button>
+        <button className="px-2 text-xs text-neutral-800" onClick={()=>setLandscape(v=>!v)}>A4 · {landscape?(zh?"横向":"Landscape"):(zh?"纵向":"Portrait")}</button>
       </div>
 
       {/* Document area */}
@@ -253,8 +276,8 @@ export default function Word({ windowId }: AppComponentProps) {
           style={{
             width: "100%",
             alignSelf: "flex-start",
-            maxWidth: 720,
-            minHeight: "100%",
+            maxWidth: landscape ? 1018 : 720,
+            minHeight: landscape ? 720 : 1018,
             backgroundColor: "#ffffff",
             boxShadow: "0 2px 12px rgba(0,0,0,0.18), 0 1px 3px rgba(0,0,0,0.1)",
             padding: "clamp(22px, 6cqw, 48px) clamp(24px, 8cqw, 64px)",
@@ -263,6 +286,7 @@ export default function Word({ windowId }: AppComponentProps) {
         >
           <div
             ref={editorRef}
+            className="[&_table]:w-full [&_td]:border [&_td]:border-neutral-500 [&_td]:p-1"
             contentEditable
             suppressContentEditableWarning
             onInput={handleInput}
@@ -287,7 +311,7 @@ export default function Word({ windowId }: AppComponentProps) {
         className="flex items-center justify-between flex-shrink-0 select-none"
         style={{ height: 26, padding: "0 20px", backgroundColor: "#2b579a", color: "rgba(255,255,255,0.85)", fontSize: 11 }}
       >
-        <span>{zh ? "仅保存文本" : "Text-only save"} · {words} {t("word.status.words")}&nbsp;&nbsp;{chars} {t("word.status.characters")}</span>
+        <span>{zh ? "本地文档" : "Local document"} · {words} {t("word.status.words")}&nbsp;&nbsp;{chars} {t("word.status.characters")}</span>
         <span style={{ color: "rgba(255,255,255,0.6)" }}>
           {modified ? t("word.status.unsavedChanges") : t("word.status.saved")}
         </span>

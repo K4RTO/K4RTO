@@ -3,6 +3,7 @@
 import { AppIcon, ToolIcon } from "@/components/shared/AppIcon";
 
 import { Fragment, useState, useEffect, useCallback, useMemo, useRef, useImperativeHandle, forwardRef } from "react";
+import { MarkdownPreview } from "../vscode/VSCode";
 import type { RefObject } from "react";
 import type { AppComponentProps } from "@/apps/registry";
 import { useFileSystemOptional } from "@/contexts/FileSystemContext";
@@ -16,6 +17,19 @@ import { useAppMenuListener } from "@/lib/menubar/appMenu";
 
 type LangText = string | { en: string; zh: string };
 
+import { openDB } from "idb";
+const images=()=>openDB("k4rto.noteImages",1,{upgrade(db){db.createObjectStore("files");}});
+function Attachment({id,title}:{id:string;title:string}){
+  const [url,setUrl]=useState("");
+  useEffect(()=>{
+    let active=true,src="";
+    images().then(async db=>{try{return await db.get("files",id);}finally{db.close();}}).then(file=>{
+      if(active && file instanceof Blob){src=URL.createObjectURL(file);setUrl(src);}
+    }).catch(()=>{});
+    return ()=>{active=false;if(src)URL.revokeObjectURL(src);};
+  },[id]);
+  return url?<img src={url} alt={title} className="mt-2 max-h-40"/>:null;
+}
 interface Note {
   deletedAt?: number;
   id: string;
@@ -24,6 +38,9 @@ interface Note {
   modifiedAt: number;
   /** True for preset portfolio notes — locked editable fields update the current lang only. */
   pinned?: boolean;
+  favorite?: boolean;
+  tasks?: { text:string; done:boolean }[];
+  image?: string;
   /** Free-form labels for filtering. Tags are language-neutral strings (the
    *  user types whatever they want); they're not translated. Empty/undefined
    *  means no tags. */
@@ -263,6 +280,8 @@ export default function Notes({ windowId }: AppComponentProps) {
   // Ref passed to RichEditor so the FormatToolbar can run execCommand against
   // the right element. Reset implicitly when the editor remounts (note switch).
   const editorRef = useRef<HTMLDivElement>(null);
+  const [markdown,setMarkdown]=useState<string|null>(null);
+  useEffect(()=>setMarkdown(null),[selId,lang]);
 
   useEffect(() => {
     if (!fs) return;
@@ -324,6 +343,7 @@ export default function Notes({ windowId }: AppComponentProps) {
       title: source ? readLang(source.title, lang) + (lang === "zh" ? " 副本" : " copy") : t("notes.newNote"),
       content: source ? readLang(source.content, lang) : "",
       tags: source?.tags?.slice(),
+      tasks:source?.tasks, image:source?.image,
       modifiedAt: Date.now(),
     };
     setNewTag("");
@@ -397,7 +417,7 @@ export default function Notes({ windowId }: AppComponentProps) {
       if ((n.tags ?? []).some(t => t.toLowerCase().includes(q))) return true;
       return false;
     });
-    return filtered.sort((a, b) => b.modifiedAt - a.modifiedAt);
+    return filtered.sort((a, b) => Number(!!b.favorite)-Number(!!a.favorite) || b.modifiedAt - a.modifiedAt);
   }, [notes, noteQuery, tagFilter, lang, localOnly]);
 
   // Keep the legacy `sorted` name pointing at the new filtered+sorted list so
@@ -432,6 +452,15 @@ export default function Notes({ windowId }: AppComponentProps) {
     }));
   }
   const sel = notes.find(n => n.id === selId) ?? null;
+  function revise(note:Note,changes:Partial<Note>){
+    if(note.pinned) return;
+    setNotes(list=>list.map(n=>{
+      if(n.id!==note.id)return n;
+      const next={...n,...changes,modifiedAt:Date.now()};
+      persist(next);
+      return next;
+    }));
+  }
 
   const dim = { color: "rgba(255,255,255,0.4)" } as React.CSSProperties;
   const normal = { color: "rgba(255,255,255,0.85)" } as React.CSSProperties;
@@ -542,7 +571,7 @@ export default function Notes({ windowId }: AppComponentProps) {
                 style={{ backgroundColor: note.id === selId ? "rgba(255,255,255,0.08)" : "transparent", borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
                 <div className="flex items-baseline justify-between gap-1">
                   <span className="truncate" style={{ ...normal, fontSize: 13, fontWeight: 600 }}>
-                    {note.pinned && <span style={{ color: "var(--accent)", marginRight: 4 }}>●</span>}
+                    {(note.pinned || note.favorite) && <span style={{ color: "var(--accent)", marginRight: 4 }}>●</span>}
                     {title || t("notes.newNote")}
                   </span>
                   <span className="flex-shrink-0" style={{ ...dim, fontSize: 11 }}>{fmtDate(note.modifiedAt, lang)}</span>
@@ -661,8 +690,38 @@ export default function Notes({ windowId }: AppComponentProps) {
                 />
               )}
             </div>
-            {/* Rich-text body. key forces remount when switching notes / lang
-                so the editor picks up the new initial content. */}
+            {!sel.pinned && <div className="max-h-[35%] shrink-0 overflow-auto px-6 pb-2 text-xs text-white/85">
+              <div className="flex flex-wrap gap-3 text-amber-300">
+                <button aria-pressed={!!sel.favorite} onClick={()=>revise(sel,{favorite:!sel.favorite})}>
+                  {sel.favorite?(lang==="zh"?"取消置顶":"Unpin"):(lang==="zh"?"置顶":"Pin")}
+                </button>
+                <button onClick={()=>setMarkdown(markdown===null ? editorRef.current?.innerText??"" : null)}>Markdown</button>
+                <button onClick={()=>{
+                  const text=prompt(lang==="zh"?"待办事项":"Checklist item")?.trim();
+                  if(text)revise(sel,{tasks:[...sel.tasks??[],{text,done:false}]});
+                }}>＋ {lang==="zh"?"清单":"Checklist"}</button>
+                {sel.image?<button onClick={()=>revise(sel,{image:undefined})}>{lang==="zh"?"移除图片":"Remove image"}</button>:
+                  <label className="cursor-pointer">＋ {lang==="zh"?"图片":"Image"}
+                    <input hidden type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{
+                      const file=e.target.files?.[0];
+                      if(!file)return;
+                      e.target.value="";
+                      if(file.size>1000000||!/^image\/(png|jpeg|webp)$/.test(file.type))return alert("PNG / JPEG / WebP ≤ 1 MB");
+                      const id=crypto.randomUUID();
+                      images().then(async db=>{
+                        try{await db.put("files",file,id);revise(sel,{image:id});}finally{db.close();}
+                      }).catch(()=>alert(lang==="zh"?"图片未保存":"Image not saved"));
+                    }}/>
+                  </label>}
+              </div>
+              {sel.tasks?.map((task,i)=><div key={i} className="flex gap-2 py-1">
+                <label className="flex-1 break-all"><input type="checkbox" checked={task.done} onChange={()=>revise(sel,{tasks:sel.tasks?.map((item,j)=>i===j?{...item,done:!item.done}:item)})}/> {task.text}</label>
+                <button onClick={()=>revise(sel,{tasks:sel.tasks?.filter((_,j)=>i!==j)})}>×</button>
+              </div>)}
+              {sel.image && <Attachment key={sel.image} id={sel.image} title={readLang(sel.title,lang)}/>}
+            </div>}
+            {markdown!==null && <div className="relative flex-1"><MarkdownPreview content={markdown}/></div>}
+            <div className={markdown===null?"flex min-h-0 flex-1 flex-col":"hidden"}>
             <RichEditor
               key={`${sel.id}:${lang}`}
               ref={editorRef}
@@ -671,6 +730,7 @@ export default function Notes({ windowId }: AppComponentProps) {
               onChange={(html) => updateNote("content", html)}
               placeholder={t("notes.editor.content")}
             />
+            </div>
           </>
         ) : (
           <div className="app-empty" style={{ color: "#ffcf58" }}>

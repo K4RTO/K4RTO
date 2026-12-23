@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import type { AppComponentProps } from "@/apps/registry";
 import { GamePanel } from "@/components/shared/GamePanel";
+import { skins, useProgress } from "@/apps/arcade/progress";
 import { useSystem, useT } from "@/contexts/SystemContext";
 
 /**
@@ -206,7 +207,10 @@ export default function Tetris(_props: AppComponentProps) {
   const [level, setLevel] = useState(0);
   const zh = useSystem().lang === "zh";
   const [stage, setStage] = useState(0);
-  const target = [0, 2, 5, 10][stage];
+  const target = [0, 2, 5, 10, 12, 14, 16, 18, 20, 22, 24][stage];
+  const [held, setHeld] = useState<TetrominoKey | null>(null);
+  const [usedHold, setUsedHold] = useState(false);
+  const accent = skins[useProgress().skin];
   const [lines, setLines] = useState(0);
   const [best, setBest] = useState(loadBest);
   const [status, setStatus] = useState<Status>("playing");
@@ -250,6 +254,18 @@ export default function Tetris(_props: AppComponentProps) {
     setNextQueue(queue);
   }, [bag, drawNext, score]);
 
+  const hold = useCallback(() => {
+    if (status !== "playing" || !piece || usedHold) return;
+    setHeld(piece.type);
+    setUsedHold(true);
+    if (!held) setPiece(null);
+    else {
+      const replacement = makePiece(held);
+      if (fits(board, replacement)) setPiece(replacement);
+      else setStatus("over");
+    }
+  }, [board, piece, held, status, usedHold]);
+
   /** Move the active piece by (dx, dy) and return whether the move stuck. */
   const tryMove = useCallback((dx: number, dy: number) => {
     const p = pieceRef.current;
@@ -269,6 +285,7 @@ export default function Tetris(_props: AppComponentProps) {
     const locked = lock(boardRef.current, p);
     const { board: cleaned, cleared } = clearLines(locked);
     setBoard(cleaned);
+    setUsedHold(false);
     if (target && lines + cleared >= target) setStatus("won");
     if (cleared > 0) {
       setScore((s) => s + LINE_SCORES[cleared] * (levelRef.current + 1));
@@ -331,7 +348,9 @@ export default function Tetris(_props: AppComponentProps) {
     setBag(shuffle(ALL_PIECES));
     setNextQueue([]);
     setScore(0);
-    setLevel(next ? (next - 1) * 2 : 0);
+    setLevel(Math.floor(next * 0.7));
+    setHeld(null);
+    setUsedHold(false);
     setLines(0);
     setStatus("playing");
     setPiece(null);
@@ -359,10 +378,11 @@ export default function Tetris(_props: AppComponentProps) {
       else if (e.key === "ArrowUp" || e.key === "x" || e.key === "X") { e.preventDefault(); rotate("cw"); }
       else if (e.key === "z" || e.key === "Z") { e.preventDefault(); rotate("ccw"); }
       else if (e.key === "Shift") { e.preventDefault(); hardDrop(); }
+      else if (e.key.toLowerCase() === "c" && !e.repeat) { e.preventDefault(); hold(); }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, tryMove, rotate, hardDrop]);
+  }, [active, tryMove, rotate, hardDrop, hold]);
 
   // Render-time board: actual board + the active piece overlaid, for the grid
   // displayed to the user. Doesn't mutate state.
@@ -459,6 +479,11 @@ export default function Tetris(_props: AppComponentProps) {
           </div>
         )}
 
+        <button data-game-control="hold" disabled={usedHold || !piece || status !== "playing"} onClick={hold}
+          style={{ background: accent, color: "#19142e", padding: 8, borderRadius: 10, fontWeight: 700, opacity: usedHold ? 0.6 : 1 }}>
+          {zh ? "暂存" : "Hold"} (C) · {held ?? "—"}
+          {held && <NextPreview type={held} />}
+        </button>
         <div className="block-controls">
           <button disabled={status !== "playing"} aria-label={t("game.moveLeft")} onClick={() => tryMove(-1, 0)}>←</button>
           <button disabled={status !== "playing"} aria-label={t("game.rotate")} onClick={() => rotate("cw")}>↻</button>

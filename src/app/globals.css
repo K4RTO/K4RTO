@@ -855,7 +855,7 @@ html, body {
 }
 .desktop-dock[data-scroll] .glass-radius-tooltip { display: none; }
 @keyframes window-open {
-  0% { opacity: 0; transform: translateY(14px) scale(.94); }
+  0% { opacity: 0; transform: translateY(10px) scale(.28); }
   68% { opacity: 1; transform: translateY(-1px) scale(1.006); }
   100% { opacity: 1; transform: none; }
 }
@@ -1108,6 +1108,32 @@ html, body {
   box-shadow: 0 28px 65px #060b235c;
   font-size: 13px;
 }
+.spotify-host {min-height:352px;flex:1;overflow:hidden}
+[data-mini=true] .spotify-host {min-height:152px}
+.spotify-host iframe {width:100%;height:100%;display:block;border:none}
+.os-controls {position:fixed;top:38px;right:16px;z-index:15000;width:min(336px,94vw);max-height:calc(100dvh - 64px);overflow:auto;padding:17px;display:grid;gap:12px;font-size:13px;animation:window-open .23s ease-out}
+.os-controls header {font-size:16px}
+.os-controls label,.os-controls button {background:#edf5ff1a;box-shadow:inset 0 1px #ffffff36;border-radius:15px;padding:12px}
+.os-controls header button{padding:4px 10px}
+.os-controls button:hover {background:#ffffff30}
+.os-controls button[aria-pressed=true]{background:#287cee}
+.os-controls input {display:block;width:100%;margin-top:9px;accent-color:#c8eaff}
+.os-island {position:fixed;left:50%;transform:translateX(-50%);top:33px;max-width:min(420px,70vw);text-overflow:ellipsis;overflow:hidden;white-space:nowrap;background:#060910ec;color:white;border:1px solid #ffffff35;border-radius:30px;font-weight:500;font-size:12px;padding:7px 18px;z-index:9997;box-shadow:0 6px 24px #04091955}
+body:has(.login-layer) :is(.os-controls,.os-island),body:has([data-overlay]) :is(.os-controls,.os-island){display:none}
+.os-light{position:absolute;inset:0;transition:background-color 3s}
+[data-time=dawn] .os-light{background:linear-gradient(15deg,#ffad7960,transparent 68%)}
+[data-time=day] .os-light{background:linear-gradient(165deg,#52edff24,transparent 68%)}
+[data-time=dusk] .os-light{background:linear-gradient(135deg,#ff5b8c42,transparent 70%)}
+[data-time=night] .os-light{background:#04062c38}
+[data-weather=sun] .os-light{background:radial-gradient(circle at 79% 12%,#ffde7f6b,transparent 60%)}
+[data-weather=rain] .os-light{background:repeating-linear-gradient(112deg,transparent 0 55px,#c0e7ff22 56px,transparent 58px),#06143648;animation:drizzle 2.2s linear infinite}
+[data-weather=snow] .os-light{background:radial-gradient(circle,#fff9 1px,transparent 2px) 0 0/63px 86px,radial-gradient(circle,#fff6 2px,transparent 3px) 0 0/94px 129px;animation:drizzle 8s linear infinite}
+@keyframes drizzle {to{background-position:0 258px}}
+.window-glass-frame[data-front=true] .window-cap {background:radial-gradient(230px 65px at var(--light-x,50%) 0%,#ffffff21,transparent),linear-gradient(#ffffff12,#17213713);box-shadow:inset 0 1px #ffffff50}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){[data-dock-item]:hover .dock-art{transform:perspective(230px) rotateY(var(--tilt,0deg)) rotateX(5deg);transition:transform .14s}}
+html[data-reduce-motion=true] .dock-art{transform:none!important}
+.wp-stage[data-simple] .os-light,html[data-reduce-motion=true] .os-controls{animation:none}
+@media(prefers-reduced-motion:reduce){.os-controls,.os-light{animation:none!important}}
 .app-picker { padding: 20px; }
 .app-reference.app-picker > button { display:block; width:100%; height:auto; margin-top:9px; text-align:left; padding:9px 12px; font-size:13px; border-radius:10px; overflow-wrap:anywhere; }
 .app-picker > button:hover { background-color:#3b82f680; }

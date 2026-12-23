@@ -63,6 +63,7 @@ function DesktopContent() {
   const unlock = useCallback(() => {
     try { sessionStorage.setItem(LOGIN_SESSION_KEY, "1"); } catch {}
     setScreen("desktop");
+    window.dispatchEvent(new Event("os:chime"));
   }, []);
 
   // Apple-menu power actions. "Sleep" and "Shut Down" drop the display to
@@ -149,6 +150,11 @@ function DesktopContent() {
       // here when it isn't already showing. Mutually exclusive with
       // Mission Control — if MC is open, dismiss it first (no animation;
       // Launchpad's open animation covers the gap cleanly).
+      if ((e.ctrlKey || e.metaKey) && e.code === "Backquote" && !spotlightOpen && !launchpadOpen && !missionControlOpen) {
+        const visible=state.windowOrder.filter(id=>state.windows.get(id)?.status!=="minimized");
+        if(visible.length>1){e.preventDefault();dispatch({type:"FOCUS_WINDOW",id:visible[e.shiftKey?visible.length-2:0]});}
+        return;
+      }
       if (e.key === "F4") {
         e.preventDefault();
         setMissionControlOpen(false);
@@ -219,7 +225,7 @@ function DesktopContent() {
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [focusedWindowId, focusedProcess, closeWindow, kill, locked, dispatch, launchpadOpen, spotlightOpen, missionControlOpen, showAboutThisMac, powerState]);
+  }, [state, focusedWindowId, focusedProcess, closeWindow, kill, locked, dispatch, launchpadOpen, spotlightOpen, missionControlOpen, showAboutThisMac, powerState]);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden"

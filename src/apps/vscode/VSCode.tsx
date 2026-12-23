@@ -72,7 +72,7 @@ function MdLine({ line }: { line: string }) {
   return <p style={{ margin: "4px 0", lineHeight: 1.65 }}>{parts}</p>;
 }
 
-function MarkdownPreview({ content }: { content: string }) {
+export function MarkdownPreview({ content }: { content: string }) {
   const lines = content.split("\n");
   return (
     <div
@@ -147,6 +147,36 @@ export default function VSCode({ windowId }: AppComponentProps) {
     try { localStorage.setItem("k4rto.vscode.minimap", JSON.stringify(minimapOn)); } catch { /* ignore */ }
   }, [minimapOn]);
   const [activeTab, setActiveTab] = useState<"explorer" | "search" | "git">("explorer");
+  const [repo,setRepo]=useState("K4RTO/K4RTO");
+  const [remote,setRemote]=useState<{name:string;code:string}|null>(null);
+  const [remoteStatus,setRemoteStatus]=useState("");
+  const request=useRef<AbortController|null>(null);
+  useEffect(()=>()=>request.current?.abort(),[]);
+  async function loadRemote(){
+    if(!/^[\w-]+\/[\w.-]+(?:\/[\w.-]+)*$/.test(repo)||repo.split("/").some(p=>p==="."||p==="..")) {
+      setRemoteStatus(zh?"输入 用户/仓库/文件":"Enter owner/repo/file");
+      return;
+    }
+    request.current?.abort();
+    const controller=request.current=new AbortController();
+    const [owner,project,...path]=repo.split("/");
+    setRemoteStatus(zh?"加载中…":"Loading…");
+    try {
+      const result=await fetch("https://api.github.com/repos/"+owner+"/"+project+"/"+(path.length?"contents/"+path.join("/"):"readme"),
+        {signal:controller.signal,headers:{Accept:"application/vnd.github.raw+json"},credentials:"omit"});
+      if(!result.ok) throw Error(String(result.status));
+      if(Number(result.headers.get("Content-Length"))>250000) throw Error("250 KB");
+      const code=await result.text();
+      if(code.length>250000 || code.includes("\0")) throw Error("Text ≤ 250 KB");
+      if(!controller.signal.aborted) {
+        setRemote({name:path.at(-1)||"README.md",code});
+        setRemoteStatus("");
+      }
+    } catch(err) {
+      if(!controller.signal.aborted) setRemoteStatus((zh?"无法读取 ":"Cannot open ")+String(err));
+    }
+  }
+  const remoteLang=shikiLang(remote?.name.split(".").pop()?.toLowerCase()||"");
   const [sidebarFiles, setSidebarFiles] = useState<{ name: string; path: string }[]>([]);
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
   const [query, setQuery] = useState("");
@@ -370,9 +400,15 @@ export default function VSCode({ windowId }: AppComponentProps) {
           {activeTab === "search" && <input ref={searchRef} className="code-search" type="search" autoFocus
             placeholder={t("vscode.activity.search")} value={query} onChange={e => setQuery(e.target.value)} />}
           {activeTab === "git" ? (
+            <div className="space-y-2 p-3 text-xs text-white/80">
+              <input className="w-full rounded bg-white/10 p-1" aria-label="GitHub owner/repo/file" value={repo} onChange={e=>setRepo(e.target.value)} />
+              <button className="rounded bg-blue-700 p-1" onClick={loadRemote}>{zh?"查看 GitHub 文件":"View GitHub file"}</button>
+              <p>{zh?"用户/仓库[/文件] · 默认 README":"owner/repo[/file] · defaults to README"}</p>
+              <p role="status">{remoteStatus}</p>
             <a className="code-source" href="https://github.com/K4RTO/K4RTO" target="_blank" rel="noopener noreferrer">
               K4RTO / K4RTO ↗
             </a>
+            </div>
           ) : (
           <div className="flex-1 overflow-y-auto">
             <button onClick={() => setCollapsed(v => !v)} aria-expanded={!collapsed}
@@ -470,7 +506,12 @@ export default function VSCode({ windowId }: AppComponentProps) {
 
         {/* Editor area */}
         <div className="flex-1 overflow-hidden relative">
-          {preview && isMd ? (
+          {activeTab==="git" && remote ? <div className="absolute inset-0 flex flex-col bg-neutral-900">
+            <button className="shrink-0 p-2 text-left text-xs text-white" onClick={()=>setRemote(null)}>× GitHub · {remote.name} · {zh?"只读":"Read only"}</button>
+            <div className="relative flex-1 overflow-auto select-text text-white">
+              {remoteLang?<CodeView key={remote.name+remote.code.length} lang={remoteLang} code={remote.code}/>:<pre>{remote.code}</pre>}
+            </div>
+          </div> : preview && isMd ? (
             <MarkdownPreview content={content} />
           ) : preview && shikiCodeLang ? (
             <CodeView code={content} lang={shikiCodeLang} />

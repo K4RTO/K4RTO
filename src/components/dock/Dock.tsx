@@ -79,6 +79,9 @@ interface DockItemProps {
 const DOT_AREA = 14;
 
 function DockItem({ warm, name, icon, svgIcon, isRunning, onClick, onContextMenu, scale = 1, baseSize }: DockItemProps) {
+  const hold=useRef(0);
+  const held=useRef(false);
+  useEffect(()=>()=>clearTimeout(hold.current),[]);
   const [showTooltip, setShowTooltip] = useState(false);
   const size = baseSize * scale;
   const tr = "width 115ms ease-out, height 115ms ease-out";
@@ -106,12 +109,21 @@ function DockItem({ warm, name, icon, svgIcon, isRunning, onClick, onContextMenu
       onMouseMove={(event) => {
         const item = event.currentTarget;
         const rect = item.getBoundingClientRect();
+        item.style.setProperty("--tilt", ((event.clientX-rect.left)/rect.width-.5)*18+"deg");
         item.style.setProperty("--shine-x", `${100 * (event.clientX - rect.left) / rect.width}%`);
       }}
       onMouseLeave={() => setShowTooltip(false)}
-      onClick={onClick}
+      onPointerDown={e=>{
+        held.current=false;
+        if(e.pointerType!=="touch" || !onContextMenu)return;
+        const {clientX,clientY}=e;
+        hold.current=window.setTimeout(()=>{held.current=true;onContextMenu(clientX,clientY);},520);
+      }}
+      onPointerCancel={()=>clearTimeout(hold.current)}
+      onPointerUp={()=>clearTimeout(hold.current)}
+      onClick={()=>{if(!held.current)onClick?.();held.current=false;}}
       onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick?.(); } }}
-      onContextMenu={e => { e.preventDefault(); setShowTooltip(false); onContextMenu?.(e.clientX, e.clientY); }}
+      onContextMenu={e => { clearTimeout(hold.current); e.preventDefault(); setShowTooltip(false); onContextMenu?.(e.clientX, e.clientY); }}
     >
       {showTooltip && (
         <div
@@ -158,6 +170,12 @@ function DockSeparator() {
 // The same artwork is mounted in the Dock, Launchpad and Mission Control.
 // Local paint IDs keep the gradients independent when multiple copies are open.
 const finishes = {
+  projects: ["#9068ff","#33229a"],
+  photos: ["#fff","#cedaff"],
+  maps: ["#69efbb","#249ddc"],
+  weather: ["#0857e3","#69d7ff"],
+  freeform: ["#fff","#bdddfc"],
+  arcade: ["#ed489f","#4a1ba3"],
   finder: ["#63e6ff", "#0470f7"],
   safari: ["#fff", "#b4d5ff"],
   notes: ["#fffef3", "#ebe9dc"],
@@ -496,6 +514,12 @@ function GlassApp({ app }: { app: keyof typeof finishes }) {
             <circle cx="81" cy="20" r="7" fill="#ff595e" />
           </>
         );
+      case "projects": return <g stroke="white" strokeWidth="6" strokeLinejoin="round" fill="none"><path d="M15 38 50 16 85 38 50 58Z" fill="#d3ccff99"/><path d="M15 51 50 72 85 51M15 64 50 85 85 64"/></g>;
+      case "photos": return <>{["#ef5555","#ff9944","#ffc333","#7ec352","#28bcca","#347dfa","#8a58d3","#ee5098"].map((c,i)=><ellipse key={c} cx="50" cy="30" rx="12" ry="21" fill={c} opacity=".84" transform={"rotate("+45*i+" 50 50)"}/>)}</>;
+      case "maps": return <><path d="M0 26 100 79M37 0 64 100" stroke="white" strokeWidth="13"/><circle cx="50" cy="50" r="31" fill="#1369d2" stroke="white" strokeWidth="4"/><path d="M50 26 69 69 50 60 31 69Z" fill="#fff"/></>;
+      case "weather": return <><circle cx="66" cy="34" r="19" fill="#ffdd57"/><path d="M26 76a15 15 0 0 1-2-30 22 22 0 0 1 43 4 14 14 0 1 1 4 26Z" fill="white"/></>;
+      case "freeform": return <path d="M17 67Q25 10 47 29T38 72Q65 35 70 58T87 52" stroke="#007aea" fill="none" strokeLinecap="round" strokeWidth="9"/>;
+      case "arcade": return <><path d="M19 40Q22 27 37 30H63Q78 27 81 40L90 67Q88 86 69 71L60 62H40L30 71Q11 86 10 67Z" fill="white"/><path d="M25 47h18M34 38v18" stroke="#6631b6" strokeWidth="6"/><circle cx="62" cy="51" r="5" fill="#219bfa"/><circle cx="74" cy="42" r="5" fill="#ff437e"/></>;
       case "tetris":
         return (
           <>
@@ -656,6 +680,12 @@ export const dockAppItems: DockAppItem[] = [
   { nameKey: "dock.game2048",   svgIcon: <GlassApp app="game2048" />, appId: "game2048" },
   { nameKey: "dock.minesweeper", svgIcon: <GlassApp app="minesweeper" />, appId: "minesweeper" },
   { nameKey: "dock.snake",      svgIcon: <GlassApp app="snake" />, appId: "snake" },
+  { nameKey: "dock.projects", svgIcon: <GlassApp app="projects" />, appId:"projects" },
+  { nameKey: "dock.photos", svgIcon: <GlassApp app="photos" />, appId:"photos" },
+  { nameKey: "dock.maps", svgIcon: <GlassApp app="maps" />, appId:"maps" },
+  { nameKey: "dock.weather", svgIcon: <GlassApp app="weather" />, appId:"weather" },
+  { nameKey: "dock.freeform", svgIcon: <GlassApp app="freeform" />, appId:"freeform" },
+  { nameKey: "dock.arcade", svgIcon: <GlassApp app="arcade" />, appId:"arcade" },
   { nameKey: "dock.tetris",     svgIcon: <GlassApp app="tetris" />, appId: "tetris" },
 ];
 
@@ -664,8 +694,8 @@ const folderItemDefs = [
   { nameKey: "dock.trash",     icon: "trash.webp" },
 ] as const;
 
-const BASE_SIZE = 56;
-const MAX_SIZE = 76;
+const BASE_SIZE = 43;
+const MAX_SIZE = 65;
 const MAG_RANGE = 160;
 
 interface CtxMenuState { x: number; y: number; items: CtxMenuItem[] }
@@ -754,6 +784,14 @@ export function Dock({
           action: () => procs.forEach((p) => kill(p.id)),
         },
       ];
+      if(windowsForApp.length) items.splice(1,0,{
+        label:t("menubar.window"),children:windowsForApp.map(w=>({
+          label:w.title, action:()=>{
+            if(w.status==="minimized")wmDispatch({type:"RESTORE_WINDOW",id:w.id});
+            focusWindow(w.id);
+          }
+        }))
+      });
       setCtxMenu({ x, y, items });
     },
     [getProcessesByAppId, kill, onLaunchApp, t, wmState, wmDispatch, focusWindow]
@@ -783,6 +821,7 @@ export function Dock({
   return (
     <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[9998]">
       <div
+        onWheel={e=>{if(scrolling && Math.abs(e.deltaY)>Math.abs(e.deltaX))e.currentTarget.scrollLeft+=e.deltaY;}}
         ref={dockRef}
         data-scroll={scrolling || undefined}
         className="desktop-dock glass-surface glass-radius-panel flex items-end gap-1 px-4 pb-2 pt-3"

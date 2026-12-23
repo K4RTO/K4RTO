@@ -155,6 +155,7 @@ export default function Terminal({ windowId, processId: _pid, meta }: AppCompone
 
   const [lines, setLines] = useState<Line[]>([plain(loginStr), welcomeLine, plain("")]);
   const [input, setInput] = useState("");
+  const aliases = useRef(new Map<string, string[]>());
   const [cwd, setCwd] = useState(HOME);
   const cwdRef = useRef(HOME);
   const [hist, setHist] = useState<string[]>([]);
@@ -235,7 +236,19 @@ export default function Terminal({ windowId, processId: _pid, meta }: AppCompone
 
     if (!trimmed) { setInput(""); return; }
 
-    const [name, ...args] = trimmed.split(/\s+/);
+    const [typed, ...tail] = trimmed.split(/\s+/);
+    if (typed === "alias") {
+      const [key, command, ...params] = tail;
+      if (key && command && !findCommand(key) && key !== "alias" && findCommand(command)) {
+        aliases.current.set(key, [command, ...params]);
+      } else if (key || !aliases.current.size) {
+        appendLines([plain("alias ll ls -l")]);
+      }
+      aliases.current.forEach((parts, key) => appendLines([plain(key + " → " + parts.join(" "))]));
+      setInput("");
+      return;
+    }
+    const [name, ...args] = [...(aliases.current.get(typed) ?? [typed]), ...tail];
     const cmd = findCommand(name);
 
     if (!cmd) {
@@ -402,7 +415,7 @@ export default function Terminal({ windowId, processId: _pid, meta }: AppCompone
       <div className="flex items-center gap-2 border-b border-white/10 px-5 py-2 text-xs text-emerald-200">
         <ToolIcon name="terminal" /><span className="truncate">{shorten(cwd)}</span>
         <div className="ml-auto flex gap-3">
-          {["help", "ls", "history"].map(cmd => (
+          {["help", "ls", "history", "sysinfo", "alias"].map(cmd => (
             <button key={cmd} disabled={busy || !!input} className="hover:underline disabled:opacity-35" onClick={() => void runLine(cmd)}>{cmd}</button>
           ))}
           <button onClick={() => setLines([])}>{lang === "zh" ? "清屏" : "Clear"}</button>

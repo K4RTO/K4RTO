@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AppComponentProps } from "@/apps/registry";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
-import { useT } from "@/contexts/SystemContext";
+import { useSystem, useT } from "@/contexts/SystemContext";
 import { useAppMenuListener } from "@/lib/menubar/appMenu";
 
 type Operation = "+" | "-" | "*" | "/" | null;
@@ -125,6 +125,9 @@ export default function Calculator({ windowId }: AppComponentProps) {
   const [waiting, setWaiting] = useState(false);
   const [justCalc, setJustCalc] = useState(false);
   const [mode, setMode] = useState<CalcMode>("basic");
+  const zh = useSystem().lang === "zh";
+  const [history, setHistory] = useState<string[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
 
   // Resize the window each time mode flips. Calculator was registered
   // as non-resizable for drag-handle suppression — programmatic resize via
@@ -219,6 +222,7 @@ export default function Calculator({ windowId }: AppComponentProps) {
     if (prev !== null && op) {
       const r = calc(prev, val, op);
       setDisplay(parseFloat(r.toPrecision(12)).toString());
+      setHistory(items => [prev + " " + op + " " + val + " = " + Number(r.toPrecision(12)), ...items].slice(0,50));
       setPrev(null); setOp(null); setWaiting(false); setJustCalc(true);
     }
   }
@@ -378,6 +382,11 @@ export default function Calculator({ windowId }: AppComponentProps) {
             {m === "basic" ? "Basic" : m === "sci" ? "Sci" : "Unit"}
           </button>
         ))}
+        <button className="px-2 text-xs text-white" aria-expanded={showHistory} onClick={() => setShowHistory(v=>!v)}>{zh ? "历史" : "History"}</button>
+        {showHistory && <div className="absolute top-full mt-2 max-h-56 w-full overflow-auto rounded-lg bg-neutral-800 p-3 text-right text-xs text-white shadow-xl">
+          {history.map((line,i)=><p className="py-1 break-all" key={i}>{line}</p>)}
+          {history.length ? <button className="text-orange-300" onClick={()=>setHistory([])}>{zh ? "清除" : "Clear"}</button> : (zh ? "暂无记录" : "No results yet")}
+        </div>}
       </div>
 
       {/* Display — hidden in unit mode (which renders its own input row) */}

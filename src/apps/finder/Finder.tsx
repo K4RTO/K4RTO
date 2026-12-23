@@ -1,5 +1,7 @@
 "use client";
 
+import { sharedStorage } from "@/lib/sharedStorage";
+const useTags=sharedStorage<Record<string,string>>("finder.tags",{});
 import React, { useState, useCallback, useEffect } from "react";
 import type { AppComponentProps } from "@/apps/registry";
 import { useT, useSystem } from "@/contexts/SystemContext";
@@ -335,7 +337,11 @@ export default function Finder({ windowId }: AppComponentProps) {
   const { launch } = useProcesses();
 
   const [selected, setSelected] = useState<string>(initialSidebarId);
-  const [selectedFile, setSelectedFile] = useState<string | null>(null);
+  const [selectedNames,setSelectedNames]=useState<string[]>([]);
+  const selectedFile=selectedNames.at(-1)??null;
+  const setSelectedFile=useCallback((name:string|null)=>setSelectedNames(name?[name]:[]),[]);
+  const dragged=React.useRef<string[]>([]);
+  const [tags,setTags]=useTags();
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [sortCol, setSortCol] = useState<"name" | "size" | "kind" | "date">("name");
   const [sortAsc, setSortAsc] = useState(true);
@@ -674,7 +680,7 @@ export default function Finder({ windowId }: AppComponentProps) {
   // Filter by search query first (when search bar is open) — case-insensitive
   // substring match on file name. Empty query = no filter.
   const filteredFiles = searchOpen && searchQuery.trim()
-    ? files.filter(f => f.name.toLowerCase().includes(searchQuery.toLowerCase()))
+    ? files.filter(f => (f.name+" "+(tags[f.fullPath]||"")).toLowerCase().includes(searchQuery.toLowerCase()))
     : files;
 
   // Sorting
@@ -693,6 +699,46 @@ export default function Finder({ windowId }: AppComponentProps) {
     if (sortCol === col) setSortAsc(a => !a);
     else { setSortCol(col); setSortAsc(true); }
   };
+  function fileProps(file:FileEntry){
+    const folder=canCreate && file.type==="folder" && editable(fs?.getEntry(file.fullPath));
+    return {
+      draggable:canCreate && file.type==="file" && editable(fs?.getEntry(file.fullPath)),
+      onClick:(e:React.MouseEvent)=>{
+        if(e.shiftKey && selectedFile){
+          const a=sortedFiles.findIndex(f=>f.name===selectedFile), b=sortedFiles.indexOf(file);
+          setSelectedNames(sortedFiles.slice(Math.min(a,b),Math.max(a,b)+1).map(f=>f.name));
+        } else if(e.metaKey||e.ctrlKey){
+          setSelectedNames(list=>list.includes(file.name)?list.filter(n=>n!==file.name):[...list,file.name]);
+        } else setSelectedFile(file.name);
+      },
+      onDragStart:(e:React.DragEvent)=>{
+        dragged.current=selectedNames.includes(file.name)?selectedNames:[file.name];
+        e.dataTransfer.setData("application/x-finder",windowId);
+        e.dataTransfer.effectAllowed="move";
+      },
+      onDragEnd:()=>{dragged.current=[]},
+      onDragOver:(e:React.DragEvent)=>{if(folder && dragged.current.length)e.preventDefault()},
+      onDrop:(e:React.DragEvent)=>{
+        e.preventDefault();
+        if(!fs||!folder||e.dataTransfer.getData("application/x-finder")!==windowId)return;
+        const moves=files.filter(f=>dragged.current.includes(f.name)).map(f=>({...f,to:file.fullPath+"/"+f.name}));
+        if(moves.some(f=>f.type!=="file"||!editable(fs.getEntry(f.fullPath))||fs.exists(f.to))){
+          return alert(zh?"只能移动可编辑文件，且不能覆盖同名文件。":"Only editable files can move. Existing files cannot be overwritten.");
+        }
+        const next={...tags};
+        for(const f of moves){
+          fs.rename(f.fullPath,f.to);
+          if(next[f.fullPath]){next[f.to]=next[f.fullPath]; delete next[f.fullPath]}
+        }
+        setTags(next);
+        setSelectedFile(null);
+      },
+    };
+  }
+  function tagLabel(file:FileEntry){
+    return typeof tags[file.fullPath]==="string" && tags[file.fullPath]?<small className="ml-1 text-amber-300">#{tags[file.fullPath]}</small>:null;
+  }
+
 
   // Current folder name for toolbar
   const currentFolderName = specialView
@@ -883,6 +929,17 @@ export default function Finder({ windowId }: AppComponentProps) {
         </div>
 
         {/* Right actions */}
+        <button className="flex items-center gap-1 text-xs disabled:opacity-40" disabled={!selectedFile}
+          aria-label={zh?"标签":"Tags"} onClick={()=>{
+            const label=prompt(zh?"标签（留空清除）":"Tag (leave blank to remove)",tags[selection?.fullPath??""]||"")?.trim();
+            if(label===undefined)return;
+            const next={...tags};
+            for(const file of files.filter(f=>selectedNames.includes(f.name))){
+              if(label) next[file.fullPath]=label.slice(0,40);
+              else delete next[file.fullPath];
+            }
+            setTags(next);
+          }}><TagIcon/>{selectedNames.length||""}</button>
         <button className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
           aria-label={zh ? "更多" : "More"} aria-haspopup="menu"
           style={{ backgroundColor: "rgba(255,255,255,0.1)" }}
@@ -983,7 +1040,7 @@ export default function Finder({ windowId }: AppComponentProps) {
                   <button key={path} onClick={()=>navigateTo(path)} className="block w-full truncate rounded-lg p-2 text-left hover:bg-white/10">{path.split("/").pop() || "Macintosh HD"}</button>)}
               </div>}
               <div className={viewMode === "gallery" ? "flex shrink-0 gap-2 overflow-auto p-3" : "w-1/3 shrink-0 overflow-auto border-r border-white/10 p-2"}>
-                {sortedFiles.map(file => <button key={file.name} aria-pressed={file.name===selectedFile} className="block min-w-24 max-w-full truncate rounded-lg p-2 text-left hover:bg-white/10 aria-pressed:bg-blue-600" onClick={()=>setSelectedFile(file.name)} onDoubleClick={()=>openFile(file)} onContextMenu={e=>openCtxMenu(e,file)}>{file.name}</button>)}
+                {sortedFiles.map(file => <button key={file.name} aria-pressed={selectedNames.includes(file.name)} className="block min-w-24 max-w-full truncate rounded-lg p-2 text-left hover:bg-white/10 aria-pressed:bg-blue-600" {...fileProps(file)} onDoubleClick={()=>openFile(file)} onContextMenu={e=>openCtxMenu(e,file)}>{file.name}{tagLabel(file)}</button>)}
               </div>
               {(() => {
                 const file = selection ?? sortedFiles[0];
@@ -1021,10 +1078,10 @@ export default function Finder({ windowId }: AppComponentProps) {
                     <span style={{ color: "rgba(255,255,255,0.25)", fontSize: 13 }}>{t("finder.emptyFolder")}</span>
                   </div>
                 ) : sortedFiles.map((file, i) => {
-                  const isSel = selectedFile === file.name;
+                  const isSel = selectedNames.includes(file.name);
                   return (
                     <div key={file.name}
-                      onClick={() => setSelectedFile(file.name)}
+                      {...fileProps(file)}
                       onDoubleClick={() => openFile(file)}
                       onContextMenu={e => openCtxMenu(e, file)}
                       className="finder-row flex items-center h-[34px] text-[13px] cursor-default select-none"
@@ -1045,7 +1102,7 @@ export default function Finder({ windowId }: AppComponentProps) {
                         {file.appId ? <AppIcon id={file.appId} size={20} /> : file.type === "folder" ? <FolderFileIcon size={15} /> : <DocumentFileIcon size={15} />}
                       </span>
                       {/* Name */}
-                      <span className="flex-1 min-w-0 truncate">{file.name}</span>
+                      <span className="flex-1 min-w-0 truncate">{file.name}{tagLabel(file)}</span>
                       {/* Size */}
                       <span className="w-20 text-right flex-shrink-0"
                         style={{ paddingRight: 12, color: isSel ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.59)" }}>
@@ -1077,15 +1134,15 @@ export default function Finder({ windowId }: AppComponentProps) {
                 <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(94px, 1fr))" }}>
                   {sortedFiles.map(file => (
                     <div key={file.name}
-                      onClick={() => setSelectedFile(file.name)}
+                      {...fileProps(file)}
                       onDoubleClick={() => openFile(file)}
                       onContextMenu={e => openCtxMenu(e, file)}
                       className="flex min-w-0 flex-col items-center gap-2 p-2 rounded-xl cursor-default"
-                      style={{ backgroundColor: selectedFile === file.name ? "rgba(0, 96, 220, 0.92)" : "transparent" }}>
+                      style={{ backgroundColor: selectedNames.includes(file.name) ? "rgba(0, 96, 220, 0.92)" : "transparent" }}>
                       {file.appId ? <AppIcon id={file.appId} size={52} /> : file.type === "folder" ? <FolderFileIcon size={52} /> : <DocumentFileIcon size={52} />}
                       <span className="text-[11px] text-center truncate w-full"
-                        style={{ color: selectedFile === file.name ? "white" : "rgba(255,255,255,0.8)" }}>
-                        {file.name}
+                        style={{ color: selectedNames.includes(file.name) ? "white" : "rgba(255,255,255,0.8)" }}>
+                        {file.name}{tagLabel(file)}
                       </span>
                     </div>
                   ))}

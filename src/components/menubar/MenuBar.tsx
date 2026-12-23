@@ -1,5 +1,6 @@
 "use client";
 
+import { ControlCenter } from "./ControlCenter";
 import { useProcesses } from "@/contexts/ProcessContext";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -26,6 +27,12 @@ const APP_NAME_KEYS: Record<string, string> = {
   game2048: "dock.game2048",
   minesweeper: "dock.minesweeper",
   snake: "dock.snake",
+  projects: "dock.projects",
+  photos: "dock.photos",
+  maps: "dock.maps",
+  weather: "dock.weather",
+  freeform: "dock.freeform",
+  arcade: "dock.arcade",
   tetris: "dock.tetris",
 };
 
@@ -500,7 +507,7 @@ export function MenuBar({
 }) {
   const t = useT();
   const {processes, kill} = useProcesses();
-  const { state: windows } = useWindowManager();
+  const { state: windows,focusWindow } = useWindowManager();
   const running = [...processes.values()].filter(p => windows.windows.has(p.windowId));
   const [recentApps,setRecentApps] = useState<string[]>([]);
   const [picker,setPicker] = useState<"recent"|"quit">("recent");
@@ -633,6 +640,7 @@ export function MenuBar({
     : [];
 
   const windowMenuItems: MenuItem[] = [
+    {label:zh?"切换窗口":"Cycle Windows",shortcut:"⌃`",disabled:running.filter(p=>windows.windows.get(p.windowId)?.status!=="minimized").length<2,action:()=>{const id=windows.windowOrder.find(i=>windows.windows.get(i)?.status!=="minimized");if(id)focusWindow(id);}},
     { label: t("menu.window.minimize"), shortcut: "⌘M", action: onMinimizeWindow },
     { label: t("menu.window.zoom"), action: onZoomWindow },
     { label: "", separator: true },
@@ -669,7 +677,7 @@ export function MenuBar({
       { label: zh ? "重新开始" : "Restart", action: () => dispatchAppMenuAction(activeAppId, "restart") },
       { label: t("menu.file.closeWindow"), shortcut: "⌘W", action: onCloseWindow },
     ];
-    menuMap.View = [0,1,2,3].map(level => ({
+    menuMap.View = Array.from({length:11},(_,i)=>i).map(level => ({
       label: level ? (zh ? "第 " + level + " 关" : "Stage " + level) : (zh ? "经典" : "Classic"),
       action: () => dispatchAppMenuAction(activeAppId, "stage", { level }),
     }));
@@ -699,8 +707,22 @@ export function MenuBar({
   if (!activeAppId) menuMap.File = [{label:t("menu.file.newFinderWindow"), shortcut:"⌘N", action:onNewFinderWindow}];
   if (game) {
     file[0].shortcut = "⇧⌘R";
-    view.forEach((item,index) => { item.shortcut = "⌘" + index; });
+    view.forEach((item,index) => { if (index<10) item.shortcut = "⌘" + index; });
   }
+  function control(key:string,label:string,shortcut?:string) {
+    const button=()=>document.querySelector<HTMLElement>('.window-glass-frame[data-front=true] [data-command="'+key+'"]:enabled');
+    return {label,shortcut,blocked:()=>!button(),action:()=>button()?.click()};
+  }
+  if(activeAppId==="freeform"){
+    file.unshift(control("note",zh?"新建便签":"New note","⌘N"),control("export",zh?"导出 PNG":"Export PNG","⇧⌘E"));
+    view.unshift(control("home",zh?"回到原点":"Return to origin","⌘0"));
+  }
+  if(activeAppId==="photos") file.unshift(control("import",zh?"导入照片":"Import photos","⌘O"));
+  if(activeAppId==="projects") file.unshift(control("demo",zh?"运行演示":"Launch demo"));
+  if(activeAppId==="weather") view.unshift(control("apply",zh?"应用到桌面":"Apply to desktop"));
+  if(activeAppId==="maps") view.unshift(control("rotate",zh?"切换旋转":"Toggle rotation"),control("visit",zh?"切换到访标记":"Toggle visited"));
+  if(activeAppId==="arcade") file.unshift(control("daily",zh?"每日挑战":"Daily challenge"));
+  if(activeAppId==="music") view.unshift(control("mini",zh?"切换迷你播放器":"Toggle mini player"));
   switch (activeAppId) {
     case "finder":
       file.push(command(t("menu.rename"),"rename","⌘E","rename"),command(t("menu.duplicate"),"duplicate","⌘D","duplicate"));
@@ -738,7 +760,7 @@ export function MenuBar({
     case "snake":
       edit.push(gameAction("start",t("game.start"),"Space"));
       break;
-    case "tetris": edit.push(gameAction("drop",t("game.drop"),"Shift")); break;
+    case "tetris": edit.push(gameAction("drop",t("game.drop"),"Shift"),gameAction("hold",zh?"暂存":"Hold","C")); break;
   }
   if (activeAppId === "snake" || activeAppId === "tetris") {
     edit.push(gameAction("pause",t("game.pause"),"Space"),gameAction("resume",t("game.resume"),"Space"));
@@ -931,6 +953,7 @@ export function MenuBar({
       </div>
 
       <div className="flex items-center gap-2 text-white">
+        <ControlCenter open={onRecentApp} />
         {/* Mission Control — three-rectangle stack glyph echoing the dock icon */}
         {onShowMissionControl && (
           <button

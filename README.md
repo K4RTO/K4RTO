@@ -80,6 +80,8 @@ ANU Techlauncher Capstone (Feb 2024 – Nov 2024): real-time human fall-detectio
 
 The portfolio at **[k4rto.com](https://k4rto.com)** is itself the project — a macOS-style desktop running entirely in your browser. Click around: every app is a real React component reading from a tiny IndexedDB-backed filesystem; the Safari app proxies the real web via a Cloudflare Worker; Spotlight does live math; VSCode shows the source of the page you're reading. The source lives in this repo.
 
+Open Projects for interactive case studies, or try Photos, Maps, Weather and Freeform. Arcade tracks 40 challenges in this browser. Imported images, saved visits and boards stay on this device. Weather offers selectable scenes. Music uses the Spotify Embed, whose playback options depend on the listener and browser.
+
 **Stack:** Next.js 15 · React 19 · Tailwind CSS 4 · TypeScript 5 · IndexedDB (via `idb`) · static-exported to GitHub Pages · Cloudflare Worker for browser proxy.
 
 **Run locally:**

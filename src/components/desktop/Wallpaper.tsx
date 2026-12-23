@@ -109,10 +109,18 @@ export function Wallpaper() {
   const { wallpaper, prefs } = useSystem();
   const palette = PALETTES[wallpaper] ?? PALETTES[DEFAULT_PALETTE_KEY];
   const tide = useRef<HTMLDivElement>(null);
+  const [hour,setHour]=useState(12);
+  const [weather,setWeather]=useState("clear");
+  useEffect(()=>{
+    const sync=()=>setHour(new Date().getHours());
+    function forecast(e:Event){setWeather((e as CustomEvent).detail);}
+    sync();const id=setInterval(sync,60000);
+    window.addEventListener("os:weather",forecast);
+    return ()=>{clearInterval(id);window.removeEventListener("os:weather",forecast);};
+  },[]);
   const [simple, setSimple] = useState(false);
   useEffect(() => {
     const layer = tide.current;
-    if (!layer) return;
     const motion = matchMedia("(prefers-reduced-motion: reduce), (pointer: coarse), (update: slow)");
     const sync = () => {
       setSimple(prefs.reduceMotion || motion.matches || (navigator.hardwareConcurrency || 8) <= 4);
@@ -174,6 +182,8 @@ export function Wallpaper() {
   return (
     <div
       className="wp-stage absolute inset-0 overflow-hidden"
+      data-time={hour<5||hour>=21?"night":hour<9?"dawn":hour<17?"day":"dusk"}
+      data-weather={weather}
       data-palette={wallpaper}
       data-simple={simple || undefined}
       style={{ background: palette.base }}
@@ -214,6 +224,7 @@ export function Wallpaper() {
           <div className="tide-grain" />
         </>
       )}
+      <div className="os-light"/>
       {/* Subtle vignette — pulls focus to center and adds depth without */}
       {/* darkening the whole frame. Sits above blobs so the corners feel cooler. */}
       <div

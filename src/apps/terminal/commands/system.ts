@@ -328,9 +328,13 @@ export const systemCommands: Command[] = [
   },
   {
     name: "system_profiler",
+    aliases: ["sysinfo", "neofetch"],
     category: "system",
     description: { en: "Show portfolio system profile", zh: "显示作品集系统信息" },
     handler: (_args, ctx) => {
+      ctx.println("  /\\_/\\    guest@K4RTO");
+      ctx.println(" ( o.o )   " + ctx.listProcesses().length + (ctx.lang === "zh" ? " 个进程" : " processes"));
+      ctx.println("  > ^ <");
       for (const [key, value] of Object.entries(ctx.systemProfile)) {
         ctx.println(`${key}: ${value}`);
       }

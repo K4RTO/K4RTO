@@ -5,6 +5,7 @@ import type { AppComponentProps } from "@/apps/registry";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import { useAppMenuListener } from "@/lib/menubar/appMenu";
 import { useSystem, useT } from "@/contexts/SystemContext";
+import { Player } from "./Player";
 import { VibeVisualizer } from "./VibeVisualizer";
 
 // Replace with your Spotify playlist/album/artist ID
@@ -149,12 +150,21 @@ export default function Music({ windowId }: AppComponentProps) {
     };
   }, []);
 
-  const embedUrl =
-    `https://open.spotify.com/embed/playlist/${playlistId}?utm_source=generator&theme=0`;
+  const [mini,setMini]=useState(false);
+  const {dispatch}=useWindowManager();
+  const full=useRef(state.windows.get(windowId)?.rect);
+  function resize(){
+    const rect=state.windows.get(windowId)?.rect;
+    if(!rect)return;
+    if(!mini)full.current=rect;
+    dispatch({type:"RESIZE_WINDOW",id:windowId,rect:mini && full.current?full.current:{...rect,width:380,height:256}});
+    setMini(!mini);
+  }
 
   return (
-    <div data-library={library} data-viz={vizMode} className="flex flex-col w-full h-full bg-black overflow-y-auto">
+    <div data-mini={mini} style={{background:"radial-gradient(ellipse at top left,"+tint+"50,transparent 75%),#0b1016"}} data-library={library} data-viz={vizMode} className="flex flex-col w-full h-full bg-black overflow-y-auto">
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs text-white/80">
+        <button data-command="mini" onClick={resize}>{mini?(zh?"展开":"Expand"):"Mini"}</button>
         <button aria-expanded={library} onClick={() => setLibrary(v => !v)}>{library ? "▾" : "▸"} {zh ? "资料库" : "Library"}</button>
         <a className="hover:underline" target="_blank" rel="noopener noreferrer" href="https://accounts.spotify.com/login">{zh ? "登录 Spotify ↗" : "Log in ↗"}</a>
         <button title={zh ? "登录后重新加载播放器" : "Reload player after login"} onClick={() => { setLoading(true); setPlayerVersion(n => n + 1); }}>{zh ? "重载" : "Reload"}</button>
@@ -162,26 +172,19 @@ export default function Music({ windowId }: AppComponentProps) {
           title={zh ? "曲目可能仅支持试听，在 Spotify 打开歌单" : "Playback may be limited to previews. Open playlist in Spotify"}>
           {loading && "… "}{zh ? "打开歌单 ↗" : "Open playlist ↗"}
         </a>
-        {vizMode !== "off" && <label className="flex items-center gap-2">{zh ? "频谱颜色" : "Visualizer color"}
+        {!mini && vizMode !== "off" && <label className="flex items-center gap-2">{zh ? "频谱颜色" : "Visualizer color"}
           <input type="color" className="h-5 w-6" value={tint} onChange={e => setTint(e.target.value)} />
         </label>}
       </div>
       {library && <a className="bg-emerald-950 px-3 py-2 text-xs text-emerald-200" target="_blank" rel="noopener noreferrer" href={`https://open.spotify.com/playlist/${playlistId}`}>
         {playlistId === DEFAULT_PLAYLIST_ID ? "K4RTO · " : ""}{zh ? "在 Spotify 打开当前歌单" : "Open current playlist in Spotify"} ↗
       </a>}
-      <iframe key={playerVersion} title="K4RTO · Spotify" onLoad={() => setLoading(false)}
-        src={embedUrl}
-        className="flex-1 min-h-0"
-        width="100%"
-        allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-        loading="eager"
-        style={{ display: "block", border: "none", minHeight: 352 }}
-      />
+      <Player key={playerVersion} playlist={playlistId} onReady={()=>setLoading(false)}/>
       {/* Visualizer strip below the Spotify embed.
        *  When `analyser` is non-null we're rendering live frequency / time-
        *  domain data from the user-shared tab audio; otherwise procedural
        *  sine sums. The label and Capture button reflect the state. */}
-      {vizMode !== "off" && (
+      {!mini && vizMode !== "off" && (
         <div
           className="music-deck flex-shrink-0 relative"
           style={{

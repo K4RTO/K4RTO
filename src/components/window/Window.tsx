@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { dispatchAppMenuAction } from "@/lib/menubar/appMenu";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import { useProcesses } from "@/contexts/ProcessContext";
 import { useT } from "@/contexts/SystemContext";
@@ -157,6 +159,13 @@ export function Window({
   const displayTitle = isUntouchedTitle
     ? (t(`dock.${windowState.appId}`) || windowState.title)
     : windowState.title;
+  const swipe=useRef({x:0,last:0,until:0});
+  const [origin] = useState(()=>{
+    if(typeof document==="undefined") return "50% 100%";
+    const icon=document.querySelector('.desktop-dock [data-glass-app="'+windowState.appId+'"]')?.getBoundingClientRect();
+    if(!icon || icon.x<0 || icon.right>innerWidth)return "50% 100%";
+    return (icon.x+icon.width/2-windowState.rect.x)+"px "+(icon.y-windowState.rect.y)+"px";
+  });
   const [isNew, setIsNew] = useState(true);
   const [isMinimizing, setIsMinimizing] = useState(false);
   // Close animation flag — when true, the window plays a fade+scale-down
@@ -359,7 +368,26 @@ export function Window({
         transition: animTransition,
         // Bottom origin so spring-pop "rises from the dock" and genie sucks
         // straight down toward the dock — closer to real macOS visuals.
-        transformOrigin: "center bottom",
+        transformOrigin: isNew || isMinimizing ? origin : "center bottom",
+      }}
+      onWheel={e=>{
+        if(front!==windowState.id || !["finder","safari"].includes(windowState.appId) ||
+          e.ctrlKey || Math.abs(e.deltaX)<=Math.abs(e.deltaY))return;
+        for(let el=e.target as HTMLElement;el&&el!==e.currentTarget;el=el.parentElement!){
+          if(el.scrollWidth>el.clientWidth+2 && /auto|scroll/.test(getComputedStyle(el).overflowX))return;
+        }
+        const s=swipe.current,now=performance.now();
+        if(now<s.until)return;
+        if(now-s.last>150)s.x=0;
+        s.last=now;s.x+=e.deltaX;
+        if(Math.abs(s.x)<95)return;
+        const back=s.x<0;s.x=0;s.until=now+800;
+        if(windowState.appId==="finder") window.dispatchEvent(new CustomEvent("finderMenuAction",{detail:{type:back?"goBack":"goForward"}}));
+        else dispatchAppMenuAction("safari",back?"go-back":"go-forward");
+      }}
+      onPointerMove={e=>{
+        if(e.buttons || e.pointerType!=="mouse" || e.target!==titleBarRef.current) return;
+        e.currentTarget.style.setProperty("--light-x",e.nativeEvent.offsetX+"px");
       }}
       onPointerDown={() => focusWindow(windowState.id)}
     >
@@ -402,12 +430,7 @@ export function Window({
       {/* Resize handles */}
       <ResizeHandles windowId={windowState.id} windowState={windowState} />
 
-      {/* Snap-zone preview overlay — only shown during a drag when the cursor
-          is in a snap trigger band. Rendered as a child of the window so it
-          inherits this window's stacking context; uses `position: fixed` so
-          its coordinates are viewport-relative regardless of the parent's
-          transform. */}
-      {snapZone && <SnapPreview zone={snapZone} />}
+      {snapZone && createPortal(<SnapPreview zone={snapZone} />,document.body)}
     </div>
   );
 }

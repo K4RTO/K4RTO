@@ -1,5 +1,7 @@
 "use client";
 
+import { sharedStorage } from "@/lib/sharedStorage";
+const useComments=sharedStorage<Record<string,string>>("preview.comments",{});
 import { AppIcon } from "@/components/shared/AppIcon";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -82,11 +84,39 @@ export default function Preview({ windowId }: AppComponentProps) {
   const [numPages, setNumPages] = useState<number | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const zh=lang==="zh";
+  const [rotation,setRotation]=useState(0);
+  const [thumbs,setThumbs]=useState(false);
+  const [query,setQuery]=useState("");
+  const [result,setResult]=useState("");
+  const [comments,setComments]=useComments();
+  const annotationKey=actualPath+"#"+currentPage;
+  const pdf=useRef<Awaited<ReturnType<typeof pdfjs.getDocument>["promise"]>|null>(null);
+  const searchId=useRef(0);
+  async function search(){
+    const doc=pdf.current, term=query.trim().toLowerCase();
+    if(!doc||!term)return;
+    const id=++searchId.current;
+    setResult("…");
+    try{
+      for(let i=1;i<=doc.numPages;i++){
+        const page=(currentPage+i-1)%doc.numPages+1;
+        const text=await (await doc.getPage(page)).getTextContent();
+        if(searchId.current!==id)return;
+        if(text.items.map(item=>"str" in item?item.str:"").join("").toLowerCase().includes(term)){
+          setCurrentPage(page);
+          setResult((zh?"第 ":"Page ")+page);
+          return;
+        }
+      }
+      setResult(zh?"未找到":"No match");
+    }catch{if(searchId.current===id)setResult(zh?"搜索失败":"Search failed")}
+  }
 
   const canvas = useRef<HTMLDivElement>(null);
   function fitWidth() {
     const viewport = canvas.current;
-    const page = viewport?.querySelector<HTMLElement>(".react-pdf__Page");
+    const page = viewport?.querySelector<HTMLElement>(".preview-main");
     if (viewport && page?.offsetWidth) setScale(Math.max(.25, Math.min(4, scale * (viewport.clientWidth - 40) / page.offsetWidth)));
   }
   useEffect(() => { canvas.current?.scrollTo(0, 0); }, [currentPage, actualPath]);
@@ -94,6 +124,10 @@ export default function Preview({ windowId }: AppComponentProps) {
   // Reset page state when file source changes
   useEffect(() => {
     setCurrentPage(1);
+    searchId.current++;
+    pdf.current=null;
+    setResult("");
+    setRotation(0);
     setNumPages(null);
     setPdfError(null);
   }, [actualPath]);
@@ -331,12 +365,24 @@ export default function Preview({ windowId }: AppComponentProps) {
         )}
       </div>
 
+      {(isPdf||isImage) && <div className="flex shrink-0 items-center gap-3 overflow-x-auto bg-neutral-800 px-4 py-2 text-xs whitespace-nowrap text-white/85">
+        <button onClick={()=>setRotation(v=>(v+90)%360)}>↻ {rotation}°</button>
+        {isPdf && <>
+          <button aria-pressed={thumbs} className="aria-pressed:text-blue-300" onClick={()=>setThumbs(v=>!v)}>{zh?"缩略图":"Thumbnails"}</button>
+          <input type="search" className="w-28 rounded bg-white/10 p-1" placeholder={zh?"搜索全文":"Search PDF"} value={query} onChange={e=>{searchId.current++;setQuery(e.target.value);setResult("")}} onKeyDown={e=>{if(e.key==="Enter")void search()}}/>
+          <button onClick={search}>{zh?"查找":"Find"} {result}</button>
+        </>}
+        <input className="min-w-32 flex-1 rounded bg-amber-100/10 p-1 text-amber-200" placeholder={zh?"本页批注（仅本机）":"Page note (local only)"} value={comments[annotationKey]||""} onChange={e=>{
+          const text=e.target.value;
+          setComments(previous=>({...previous,[annotationKey]:text}));
+        }}/>
+      </div>}
       {/* Content */}
       <div ref={canvas} className="preview-canvas flex-1 overflow-auto flex items-start" style={{ padding: 20 }} aria-busy={isPdf && numPages === null && !pdfError}>
         {isPdf && actualPath ? (
           <Document
             file={actualPath}
-            onLoadSuccess={({ numPages }) => setNumPages(numPages)}
+            onLoadSuccess={doc=>{pdf.current=doc;setNumPages(doc.numPages)}}
             onLoadError={(err) => setPdfError(err.message)}
             loading={<div style={{ color: "rgba(255,255,255,0.4)", marginTop: 40 }}>{t("preview.loadingPdf")}</div>}
             error={
@@ -349,9 +395,17 @@ export default function Preview({ windowId }: AppComponentProps) {
               </div>
             }
           >
+            {thumbs && numPages && <div className="mb-3 flex max-w-[65cqw] gap-2 overflow-auto">
+              {Array.from({length:Math.min(9,numPages)},(_,i)=>i+Math.max(1,Math.min(currentPage-4,numPages-8))).map(n=>
+                <button className="shrink-0 border-2 border-transparent text-xs text-white aria-pressed:border-blue-400" key={n} aria-pressed={currentPage===n} onClick={()=>setCurrentPage(n)}>
+                  <Page pageNumber={n} width={64} renderAnnotationLayer={false} renderTextLayer={false} />{n}
+                </button>)}
+            </div>}
             <Page
               pageNumber={currentPage}
               scale={scale}
+              className="preview-main"
+              rotate={rotation||undefined}
               renderTextLayer={true}
               renderAnnotationLayer={true}
               loading={<div style={{ color: "rgba(255,255,255,0.4)" }}>{t("preview.renderingPage")}</div>}
@@ -364,7 +418,7 @@ export default function Preview({ windowId }: AppComponentProps) {
               src={withBase(publicPath)}
               alt={fileName}
               style={{
-                transform: `scale(${scale})`,
+                transform: `rotate(${rotation}deg) scale(${scale})`,
                 transformOrigin: "center center",
                 maxWidth: scale <= 1 ? "100%" : "none",
                 maxHeight: scale <= 1 ? "100%" : "none",

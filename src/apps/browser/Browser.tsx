@@ -1,4 +1,5 @@
 "use client";
+import { sharedStorage } from "@/lib/sharedStorage";
 
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { Readability } from "@mozilla/readability";
@@ -676,22 +677,24 @@ function newEmptyTab(): Tab {
 
 type Mode = "start" | "loading" | "embedded" | "blocked" | "timeout";
 
+const useReading=sharedStorage<string[]>("browser.reading",[],items=>items.filter(item=>typeof item==="string" && /^https?:\/\//i.test(item)));
+const useBookmarks=sharedStorage<Bookmark[]>(LS_BOOKMARKS,[]);
+const useHistory=sharedStorage<string[]>(LS_HISTORY,[],items=>items.slice(-HISTORY_LIMIT));
 export default function Browser({ windowId }: AppComponentProps) {
   const { state } = useWindowManager();
   const { lang } = useSystem();
   const addressRef = useRef<HTMLInputElement>(null);
   const [sharing, setSharing] = useState(false);
+  const [readingOpen, setReadingOpen] = useState(false);
+  const [reading,setReading]=useReading();
   const t = useT();
   const [tabs, setTabs] = useState<Tab[]>(() => [newEmptyTab()]);
   const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0].id);
   const [inputUrl, setInputUrl] = useState("");
-  const [globalHistory, setGlobalHistory] = useState<string[]>(() => loadJSON<string[]>(LS_HISTORY, []));
+  const [globalHistory,setGlobalHistory]=useHistory();
   // User-added bookmarks. Persist on every change. ids include a random suffix
   // so back-to-back adds at the same millisecond don't collide.
-  const [userBookmarks, setUserBookmarks] = useState<Bookmark[]>(
-    () => loadJSON<Bookmark[]>(LS_BOOKMARKS, []),
-  );
-  useEffect(() => { saveJSON(LS_BOOKMARKS, userBookmarks); }, [userBookmarks]);
+  const [userBookmarks,setUserBookmarks]=useBookmarks();
   const [mode, setMode] = useState<Mode>("start");
   // One iframe per tab so switching tabs preserves their DOM state — same as
   // real browsers. Map<tabId, iframeEl> populated by ref callbacks below.
@@ -734,10 +737,7 @@ export default function Browser({ windowId }: AppComponentProps) {
 
   const isCurrentBookmarked = !!url && userBookmarks.some((b) => b.url === url);
 
-  // Persist global history (shared across all tabs)
-  useEffect(() => {
-    saveJSON(LS_HISTORY, globalHistory.slice(-HISTORY_LIMIT));
-  }, [globalHistory]);
+
 
   // Clear pending timeout on unmount
   useEffect(() => {
@@ -1015,7 +1015,7 @@ export default function Browser({ windowId }: AppComponentProps) {
 
   const clearHistory = useCallback(() => {
     setGlobalHistory([]);
-    saveJSON(LS_HISTORY, []);
+
     trackEvent("browser_history_cleared");
   }, []);
 
@@ -1361,6 +1361,9 @@ export default function Browser({ windowId }: AppComponentProps) {
                 style={{ borderColor: "rgba(255,255,255,0.18)", borderTopColor: "rgba(255,255,255,0.7)" }} />
             ) : <ReaderIcon />}
           </button>
+          <button className="px-2 text-xs whitespace-nowrap text-white/80" aria-expanded={readingOpen} onClick={()=>setReadingOpen(v=>!v)}>
+            {lang==="zh" ? "阅读列表" : "Reading list"} · {reading.length}
+          </button>
           <button
             className="w-8 h-8 rounded-md flex items-center justify-center"
             onClick={() => setSharing(v => !v)} aria-expanded={sharing && !!url}
@@ -1384,6 +1387,14 @@ export default function Browser({ windowId }: AppComponentProps) {
           <button onClick={() => setTerm(null)} aria-label={lang === "zh" ? "关闭" : "Close"}><CloseIcon /></button>
         </div>
       )}
+      {readingOpen && <div className="max-h-36 shrink-0 overflow-auto bg-black/25 px-5 py-2 text-xs text-white/85">
+        <button disabled={!/^https?:\/\//i.test(url) || reading.includes(url)} className="text-blue-300 disabled:opacity-40"
+          onClick={()=>setReading(items=>[url,...items])}>{lang==="zh" ? "＋ 稍后阅读" : "＋ Read later"}</button>
+        {reading.map(item=><div className="flex gap-3 py-1" key={item}>
+          <button className="flex-1 truncate text-left" onClick={()=>{navigate(item);setReadingOpen(false)}}>{item}</button>
+          <button onClick={()=>setReading(items=>items.filter(v=>v!==item))}>{lang==="zh" ? "已读" : "Mark read"}</button>
+        </div>)}
+      </div>}
       {sharing && url && (
         <div className="flex items-center gap-3 px-5 py-2 text-xs text-white bg-[#273650]">
           <input readOnly value={url} onFocus={e => e.target.select()} className="min-w-0 flex-1" />

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AppComponentProps } from "@/apps/registry";
 import { GamePanel } from "@/components/shared/GamePanel";
+import { skins, useProgress } from "@/apps/arcade/progress";
 import { useSystem, useT } from "@/contexts/SystemContext";
 
 /**
@@ -26,6 +27,7 @@ type Difficulty = "beginner" | "intermediate" | "expert";
 type Status = "ready" | "playing" | "won" | "lost";
 
 interface Cell {
+  rock: boolean;
   mine: boolean;
   revealed: boolean;
   flagged: boolean;
@@ -46,9 +48,10 @@ const PRESETS: Record<Difficulty, Preset> = {
 
 const STORAGE_KEY_PREFIX = "minesweeper_best_v1_";
 
-function makeEmptyBoard(rows: number, cols: number): Cell[][] {
-  return Array.from({ length: rows }, () =>
-    Array.from({ length: cols }, () => ({
+function makeEmptyBoard(rows: number, cols: number, level = 0): Cell[][] {
+  return Array.from({ length: rows }, (_, r) =>
+    Array.from({ length: cols }, (_, c) => ({
+      rock: level > 3 && Math.min(r, rows - 1 - r) + Math.min(c, cols - 1 - c) < Math.floor((level - 1) / 3),
       mine: false,
       revealed: false,
       flagged: false,
@@ -73,7 +76,7 @@ function plantMines(board: Cell[][], firstClickRow: number, firstClickCol: numbe
   // Pool of placeable cells
   const pool: [number, number][] = [];
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    if (!forbidden.has(`${r},${c}`)) pool.push([r, c]);
+    if (!board[r][c].rock && !forbidden.has(`${r},${c}`)) pool.push([r, c]);
   }
   // Fisher-Yates partial shuffle to pick `mineCount` cells uniformly.
   const limit = Math.min(mineCount, pool.length);
@@ -115,7 +118,7 @@ function floodReveal(b: Cell[][], startR: number, startC: number) {
   while (queue.length > 0) {
     const [r, c] = queue.shift()!;
     const cell = b[r][c];
-    if (cell.revealed || cell.flagged || cell.mine) continue;
+    if (cell.rock || cell.revealed || cell.flagged || cell.mine) continue;
     cell.revealed = true;
     if (cell.neighbors === 0) {
       for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
@@ -131,6 +134,13 @@ const CHALLENGES = [
   { rows: 8, cols: 8, mines: 8, target: 42 },
   { rows: 9, cols: 10, mines: 14, target: 68 },
   { rows: 10, cols: 11, mines: 20, target: 90 },
+  { rows: 11, cols: 11, mines: 22, target: 95 },
+  { rows: 11, cols: 12, mines: 25, target: 103 },
+  { rows: 12, cols: 12, mines: 28, target: 112 },
+  { rows: 12, cols: 14, mines: 32, target: 124 },
+  { rows: 13, cols: 14, mines: 36, target: 134 },
+  { rows: 14, cols: 14, mines: 40, target: 144 },
+  { rows: 14, cols: 16, mines: 46, target: 154 },
 ];
 
 function countSafe(board: Cell[][]) {
@@ -171,7 +181,7 @@ export default function Minesweeper(_props: AppComponentProps) {
     setLevel(nextLevel);
     setDifficulty(diff);
     setFlagMode(false);
-    setBoard(makeEmptyBoard(next.rows, next.cols));
+    setBoard(makeEmptyBoard(next.rows, next.cols, nextLevel));
     setStatus("ready");
     setStartTime(null);
     setElapsed(0);
@@ -187,7 +197,7 @@ export default function Minesweeper(_props: AppComponentProps) {
   }, [status, startTime]);
 
   function handleReveal(r: number, c: number) {
-    if (status === "won" || status === "lost" || board[r][c].flagged || board[r][c].revealed) return;
+    if (status === "won" || status === "lost" || board[r][c].rock || board[r][c].flagged || board[r][c].revealed) return;
     const working = cloneBoard(board);
     const runStart = startTime ?? Date.now();
     if (status === "ready") {
@@ -219,7 +229,7 @@ export default function Minesweeper(_props: AppComponentProps) {
       if (status === "won" || status === "lost") return;
       setBoard((prev) => {
         const cell = prev[r][c];
-        if (cell.revealed) return prev;
+        if (cell.rock || cell.revealed) return prev;
         const next = cloneBoard(prev);
         next[r][c].flagged = !next[r][c].flagged;
         return next;
@@ -265,6 +275,7 @@ export default function Minesweeper(_props: AppComponentProps) {
             {t(`minesweeper.diff.${d}`)}
           </button>
         ))}
+        {level > 3 && <small style={{color:"#21556a"}}>{zh ? "山岩不可探测" : "Rocks are blocked"}</small>}
         <button data-game-control="flag" disabled={status === "won" || status === "lost"} className="mine-flag" aria-pressed={flagMode} onClick={() => setFlagMode(!flagMode)}>
           ⚑ {t("game.flag")}
         </button>
@@ -317,7 +328,7 @@ export default function Minesweeper(_props: AppComponentProps) {
                 key={c}
                 cell={cell}
                 size={`clamp(26px, min((100cqw - 8px) / ${preset.cols}, (100cqh - 8px) / ${preset.rows}), ${cellSize}px)`}
-                label={`${r + 1}, ${c + 1} · ${cell.flagged ? t("game.flag") : cell.revealed ? (cell.mine ? "✹" : cell.neighbors) : (zh ? "未探明" : "Covered")}`}
+                label={`${r + 1}, ${c + 1} · ${cell.rock ? (zh ? "山岩" : "Rock") : cell.flagged ? t("game.flag") : cell.revealed ? (cell.mine ? "✹" : cell.neighbors) : (zh ? "未探明" : "Covered")}`}
                 onReveal={() => flagMode ? handleFlag(r, c) : handleReveal(r, c)}
                 onFlag={() => handleFlag(r, c)}
               />
@@ -341,6 +352,7 @@ export default function Minesweeper(_props: AppComponentProps) {
 }
 
 function SurveyBot({ status }: { status: Status }) {
+  const accent = skins[useProgress().skin];
   return (
     <svg viewBox="0 0 72 60" width="100%" height="100%" aria-hidden="true">
       <ellipse cx="36" cy="55" rx="23" ry="4" fill="#123745" />
@@ -349,7 +361,7 @@ function SurveyBot({ status }: { status: Status }) {
       <circle cx="35" cy="4" r="1.7" fill="white" />
       <rect x="4" y="24" width="64" height="17" rx="6" fill="#f1a637" />
       <rect x="11" y="13" width="50" height="40" rx="15" fill="#8db4c7" />
-      <rect x="11" y="12" width="50" height="36" rx="14" fill="#f1fbff" />
+      <rect x="11" y="12" width="50" height="36" rx="14" fill={accent} />
       <rect x="16" y="18" width="40" height="25" rx="10" fill="#123745" />
       <path d="M20 26Q20 21 30 21H46" stroke="#518298" strokeWidth="2" fill="none" />
       <path d={status === "lost" ? "M25 28l6 6m0-6-6 6m16-6 6 6m0-6-6 6" : status === "won" ? "M24 32q4-8 8 0m8 0q4-8 8 0" : "M28 28v5m16-5v5"}
@@ -397,7 +409,11 @@ function CellButton({ cell, size, label, onReveal, onFlag }: CellButtonProps) {
   let color = "#000";
   let border = "1px solid #608fa8";
 
-  if (cell.revealed) {
+  if (cell.rock) {
+    bg = "linear-gradient(145deg,#7698a6,#284452)";
+    content = "⛰";
+    color = "#c9eaf7";
+  } else if (cell.revealed) {
     bg = cell.mine ? "#ff5959" : "#d3e7ec";
     border = "1px solid #808080";
     if (cell.mine) {
@@ -425,6 +441,7 @@ function CellButton({ cell, size, label, onReveal, onFlag }: CellButtonProps) {
   return (
     <button
       aria-label={label}
+      aria-disabled={cell.rock}
       onKeyDown={e => {
         if (e.altKey || e.metaKey || e.ctrlKey || e.nativeEvent.isComposing) return;
         const row = e.currentTarget.parentElement;
@@ -441,7 +458,7 @@ function CellButton({ cell, size, label, onReveal, onFlag }: CellButtonProps) {
       }}
       onClick={onReveal}
       onContextMenu={(e) => { e.preventDefault(); onFlag(); }}
-      className={className}
+      className={cell.rock ? undefined : className}
       style={{
         width: size,
         height: size,
