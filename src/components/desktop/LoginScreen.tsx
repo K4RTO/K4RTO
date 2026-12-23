@@ -28,12 +28,24 @@ export function LoginScreen({ onOpening, onUnlock }: LoginScreenProps) {
   const t = useT();
   const [closing, setClosing] = useState(false);
 
-  // Live clock — updates each second.
+  // Reuse the versioned site icon instead of fetching the same portrait twice.
+  const [avatar, setAvatar] = useState<string>();
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
-    setNow(new Date());  // hydrate after mount to avoid SSR/CSR clock mismatch
-    const id = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(id);
+    setAvatar(document.querySelector<HTMLLinkElement>('link[rel="icon"][type="image/jpeg"]')?.href || withBase("/K4RTO/logo.jpg"));
+    let timer: number;
+    function tick() {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      setNow(new Date());
+      timer = window.setTimeout(tick, 60000 - Date.now() % 60000);
+    }
+    tick();
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, []);
 
   function handleUnlock() {
@@ -166,7 +178,8 @@ export function LoginScreen({ onOpening, onUnlock }: LoginScreenProps) {
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={withBase("/K4RTO/logo.jpg")}
+            src={avatar}
+            fetchPriority="high"
             alt=""
             width={88}
             height={88}

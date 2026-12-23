@@ -353,9 +353,9 @@ export default function Calculator({ windowId }: AppComponentProps) {
       {/* Mode toggle — three-way pill (Basic / Sci / Unit). Sits in the top-
           left of the display area; doesn't compete with the digit readout. */}
       <div
-        className="absolute flex items-center"
+        className={mode === "unit" ? "relative flex items-center self-start mt-3 ml-3.5 shrink-0" : "absolute flex items-center"}
         style={{
-          top: 12, left: 14, zIndex: 1,
+          top: mode === "unit" ? 0 : 12, left: mode === "unit" ? 0 : 14, zIndex: 1,
           background: "rgba(255,255,255,0.06)",
           border: "1px solid rgba(255,255,255,0.12)",
           borderRadius: 6, padding: 1,

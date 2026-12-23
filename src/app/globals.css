@@ -1167,24 +1167,52 @@ html[data-hide-scroll=true] .app-viewport :not(:hover,:focus-within) { scrollbar
 .app-reference kbd { font-family: inherit; color: #b6deff; }
 .app-reference button { width: 28px; height: 28px; background: #ffffff17; border-radius: 50%; font-size: 19px; }
 /* Morning Mist — static ridges, two independently moving fog banks. */
+html[data-reduce-motion=true] :is(.launch-surface,.mission-surface,.launch-surface *,.mission-surface *) {transition:none!important}
+@media (prefers-reduced-motion: reduce) {
+  :is(.launch-surface,.mission-surface,.launch-surface *,.mission-surface *) {transition:none!important}
+}
 .mist-scene { animation:none; background: #cbd2df url(/System/mist.webp) center / cover; }
-.mist-far,.mist-near {
-  position:absolute; inset:27% -24% 36%;
-  background:radial-gradient(ellipse 37% 24% at 38% 52%,#fff9,transparent),
-    radial-gradient(ellipse 26% 15% at 79% 31%,#fff8,transparent);
-  animation: fog-drift 31s ease-in-out infinite alternate;
+/* Fog banks spread out from a shared vanishing point above the valley.
+   One bank passes below the frame every 24s. Only invisible banks reset. */
+.mist-far,.mist-mid,.mist-near {
+  position:absolute;
+  pointer-events:none;
+  inset:43% -9% auto;
+  height:31%;
+  transform-origin:50% 0;
+  animation:mist-flight 72s linear infinite;
+  background:
+    radial-gradient(ellipse 40% 28% at 26% 44%,#eff5ff91,transparent),
+    radial-gradient(ellipse 29% 16% at 59% 34%,#e5eeff87,transparent),
+    radial-gradient(ellipse 25% 23% at 86% 57%,#dceaff7d,transparent);
+}
+.mist-mid {
+  animation-delay:-24s;
+  transform-origin:57% 0;
+  background:
+    radial-gradient(ellipse 33% 22% at 70% 50%,#f5f5ff92,transparent),
+    radial-gradient(ellipse 29% 17% at 40% 39%,#edf3ff75,transparent),
+    radial-gradient(ellipse 20% 25% at 14% 56%,#dae6ff72,transparent);
 }
 .mist-near {
-  inset:46% -24% 12%;
-  background:radial-gradient(ellipse 33% 26% at 64% 34%,#e2eaffaa,transparent),
-    radial-gradient(ellipse 22% 23% at 23% 59%,#ebf1ff9c,transparent);
-  animation: fog-drift 19s -6s ease-in-out infinite alternate-reverse;
+  animation-delay:-48s;
+  transform-origin:43% 0;
+  background:
+    radial-gradient(ellipse 37% 19% at 35% 47%,#e0eaff87,transparent),
+    radial-gradient(ellipse 29% 28% at 80% 37%,#e9f5ff96,transparent);
 }
-@keyframes fog-drift {
-  from { transform:translate3d(-11%,4%,0); opacity:.45 }
-  to { transform:translate3d(11%,-5%,0); opacity:.94 }
+@keyframes mist-flight {
+  0%   { transform:translate3d(0,0,0) scale(.77,.32); opacity:0 }
+  24%  { transform:translate3d(0,12%,0) scale(.88,.51); opacity:.40 }
+  48%  { transform:translate3d(0,31%,0) scale(1.04,.79); opacity:.63 }
+  72%  { transform:translate3d(0,62%,0) scale(1.28,1.16); opacity:.57 }
+  88%  { transform:translate3d(0,96%,0) scale(1.57,1.6); opacity:.35 }
+  100% { transform:translate3d(0,143%,0) scale(1.92,2.1); opacity:0 }
 }
-.mist-scene[data-simple] > * { animation:none }
+.mist-scene[data-simple] > * {animation:none}
+.mist-scene[data-simple] .mist-mid {display:none}
+.mist-scene[data-simple] .mist-far {opacity:.5}
+.mist-scene[data-simple] .mist-near {top:61%;opacity:.42}
 [data-theme=dark] .mist-scene { background-color:#8791a9; background-blend-mode:multiply }
 [data-theme=light] .system-bar, [data-theme=light] .system-bar button:not(.menu-list button),
 [data-theme=light] .window-glass-frame .window-cap {

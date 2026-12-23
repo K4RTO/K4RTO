@@ -166,6 +166,7 @@ export function Wallpaper() {
   // the wallpaper sits behind LoginScreen on initial load.
   const [randomized, setRandomized] = useState<Blob[]>(palette.blobs);
   useEffect(() => {
+    if (wallpaper === "mist") return;
     setRandomized(palette.blobs.map(b => {
       const jitterX = (Math.random() - 0.5) * 20; // ±10% nudge
       const jitterY = (Math.random() - 0.5) * 20;
@@ -182,13 +183,16 @@ export function Wallpaper() {
         delay: baseDelay + phaseOffset,
       };
     }));
-  }, [palette]);
+  }, [palette, wallpaper]);
 
   if (wallpaper === "mist") return (
     <div className="wp-stage mist-scene absolute inset-0 overflow-hidden" aria-hidden
       data-palette="mist" data-weather={weather} data-simple={simple || undefined}
       data-time={hour<5||hour>=21?"night":hour<9?"dawn":hour<17?"day":"dusk"}>
-      <div className="mist-far" /><div className="mist-near" /><div className="os-light" />
+      <div className="mist-far" />
+      <div className="mist-mid" />
+      <div className="mist-near" />
+      <div className="os-light" />
     </div>
   );
 

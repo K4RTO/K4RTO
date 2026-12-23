@@ -43,13 +43,18 @@ export function MissionControl({ onClose }: MissionControlProps) {
   }, []);
 
   const beginClose = useCallback(() => {
-    setClosing((wasClosing) => {
-      if (wasClosing) return wasClosing;
-      // Match the longest CSS transition (0.26s) + small buffer.
-      setTimeout(() => onCloseRef.current(), 280);
-      return true;
-    });
+    if (document.documentElement.dataset.reduceMotion === "true" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      onCloseRef.current();
+      return;
+    }
+    setClosing(true);
   }, []);
+
+  useEffect(() => {
+    if (!closing) return;
+    const timer = window.setTimeout(() => onCloseRef.current(), 280);
+    return () => window.clearTimeout(timer);
+  }, [closing]);
 
   // ESC and F3 both dismiss.
   useEffect(() => {
@@ -99,7 +104,7 @@ export function MissionControl({ onClose }: MissionControlProps) {
 
   return (
     <div
-      className="fixed inset-0"
+      className="mission-surface fixed inset-0"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) beginClose();
       }}
@@ -108,11 +113,11 @@ export function MissionControl({ onClose }: MissionControlProps) {
         // Spotlight, context menus, and the lock screen.
         zIndex: 10001,
         opacity: closing ? 0 : mounted ? 1 : 0,
-        backdropFilter: closing ? "blur(0px)" : mounted ? "blur(26px) saturate(150%)" : "blur(0px)",
-        WebkitBackdropFilter: closing ? "blur(0px)" : mounted ? "blur(26px) saturate(150%)" : "blur(0px)",
+        backdropFilter: "blur(26px) saturate(150%)",
+        WebkitBackdropFilter: "blur(26px) saturate(150%)",
         background: "rgba(0,0,0,0.20)",
         transition:
-          "opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1), backdrop-filter 0.24s cubic-bezier(0.4, 0, 0.2, 1), -webkit-backdrop-filter 0.24s cubic-bezier(0.4, 0, 0.2, 1)",
+          "opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1)",
       }}
     >
       {/* Top label */}

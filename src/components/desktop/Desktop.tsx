@@ -162,6 +162,14 @@ function DesktopContent() {
       // ⌘Space to also pop overlays open underneath, leaving the user on a
       // desktop that's already cluttered the moment they unlock.
       if (locked || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      // Escape can arrive before the lazy overlay installs its key handler.
+      if (e.key === "Escape" && !spotlightOpen && (launchpadOpen || missionControlOpen)
+          && !document.querySelector(".launch-surface, .mission-surface")) {
+        e.preventDefault();
+        setLaunchpadOpen(false);
+        setMissionControlOpen(false);
+        return;
+      }
       // F4 opens Launchpad. Closing is handled inside Launchpad itself (so
       // it can run the exit animation cleanly); we only fire the open path
       // here when it isn't already showing. Mutually exclusive with

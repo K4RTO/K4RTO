@@ -804,7 +804,10 @@ export function MenuBar({
     function activate(e: KeyboardEvent) {
       if (e.defaultPrevented || e.isComposing || !e.metaKey || e.ctrlKey || e.repeat ||
           document.querySelector("[data-overlay],dialog[open],.window-glass-frame[data-front=true] [role=dialog]")) return;
-      const keyName = e.key.toLowerCase();
+      // On macOS Option can produce ß, π, dead keys, etc. Match the letter
+      // printed on the key for Option commands, keeping other layouts intact.
+      const letter = e.altKey && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : e.key;
+      const keyName = letter.toLowerCase();
       if (keyName === "backspace" && activeAppId === "notes" && !e.shiftKey && !e.altKey && !currentEditor() &&
           frontData()?.canDelete === "true") {
         e.preventDefault();
@@ -818,7 +821,7 @@ export function MenuBar({
       }
       if (["q","backspace","delete"].includes(keyName) || (keyName === "w" && !e.altKey)) return;
       if (currentEditor() && ["a","z","x","c","v"].includes(keyName)) return;
-      const key = ({ Escape: "⎋", ArrowUp: "↑", "-": "−", "=": "+" } as Record<string,string>)[e.key] || e.key.toUpperCase();
+      const key = ({ Escape: "⎋", ArrowUp: "↑", "-": "−", "=": "+" } as Record<string,string>)[e.key] || letter.toUpperCase();
       const shortcut = (e.altKey ? "⌥" : "") + (e.shiftKey && key !== "+" ? "⇧" : "") + "⌘" + key;
       const item = [...Object.values(menuMap).flat(),...appleMenuItems].find(i => i.shortcut === shortcut && i.action && !i.disabled && !i.blocked?.());
       if (!item) return;
@@ -857,11 +860,15 @@ export function MenuBar({
     <header
       onMouseDown={e => { if (e.target instanceof Element && e.target.closest("button")) e.preventDefault(); }}
       onKeyDown={e => {
-        if (e.key === "ArrowDown" && !(e.target as Element).closest(".menu-list")) {
+        if ((e.key === "ArrowDown" || e.key === "ArrowUp") && (e.target as Element).matches("button[aria-expanded]")) {
           e.preventDefault();
           const trigger = e.target as HTMLButtonElement;
           if (trigger.getAttribute("aria-expanded") === "false") trigger.click();
-          requestAnimationFrame(() => trigger.parentElement?.querySelector<HTMLButtonElement>(".menu-list button:enabled")?.focus());
+          const last = e.key === "ArrowUp";
+          requestAnimationFrame(() => {
+            const items = trigger.parentElement?.querySelectorAll<HTMLButtonElement>(".menu-list button:enabled");
+            if (items?.length) items[last ? items.length - 1 : 0].focus();
+          });
         }
       }}
       className="system-bar fixed top-0 left-0 right-0 h-7 z-[9999] flex items-center justify-between"

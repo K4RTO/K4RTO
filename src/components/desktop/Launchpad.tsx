@@ -47,14 +47,18 @@ export function Launchpad({ onClose, onLaunchApp }: LaunchpadProps) {
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
   const beginClose = useCallback(() => {
-    setClosing((wasClosing) => {
-      if (wasClosing) return wasClosing;  // already closing, ignore
-      // Match the *longest* CSS transition duration (app grid is 0.28s) plus a
-      // tiny buffer, so the exit animation never gets cut off by unmount.
-      setTimeout(() => onCloseRef.current(), 300);
-      return true;
-    });
+    if (document.documentElement.dataset.reduceMotion === "true" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      onCloseRef.current();
+      return;
+    }
+    setClosing(true);
   }, []);
+
+  useEffect(() => {
+    if (!closing) return;
+    const timer = window.setTimeout(() => onCloseRef.current(), 300);
+    return () => window.clearTimeout(timer);
+  }, [closing]);
 
   // ESC closes; F4 also closes (so the open-via-F4 / close-via-F4 round-trip
   // uses this animated exit path instead of being unmounted instantly by the
@@ -95,11 +99,11 @@ export function Launchpad({ onClose, onLaunchApp }: LaunchpadProps) {
       style={{
         zIndex: 10001,
         opacity: closing ? 0 : mounted ? 1 : 0,
-        backdropFilter: closing ? "blur(0px)" : mounted ? "blur(28px) saturate(160%)" : "blur(0px)",
-        WebkitBackdropFilter: closing ? "blur(0px)" : mounted ? "blur(28px) saturate(160%)" : "blur(0px)",
+        backdropFilter: "blur(28px) saturate(160%)",
+        WebkitBackdropFilter: "blur(28px) saturate(160%)",
         background: "rgba(0, 0, 0, 0.18)",
         transition:
-          "opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1), backdrop-filter 0.24s cubic-bezier(0.4, 0, 0.2, 1), -webkit-backdrop-filter 0.24s cubic-bezier(0.4, 0, 0.2, 1)",
+          "opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1)",
       }}
       onMouseDown={(e) => {
         // Click on the backdrop (not bubbled from an inner element) → close.
