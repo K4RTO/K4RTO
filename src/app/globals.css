@@ -1213,12 +1213,12 @@ html[data-reduce-motion=true] :is(.launch-surface,.mission-surface,.launch-surfa
     radial-gradient(ellipse 29% 28% at 80% 37%,#e9f5ff96,transparent);
 }
 @keyframes mist-flight {
-  0%   { transform:translate3d(0,0,0) scale(.77,.32); opacity:0 }
-  24%  { transform:translate3d(0,12%,0) scale(.88,.51); opacity:.40 }
-  48%  { transform:translate3d(0,31%,0) scale(1.04,.79); opacity:.63 }
-  72%  { transform:translate3d(0,62%,0) scale(1.28,1.16); opacity:.57 }
-  88%  { transform:translate3d(0,96%,0) scale(1.57,1.6); opacity:.35 }
-  100% { transform:translate3d(0,143%,0) scale(1.92,2.1); opacity:0 }
+  0%   { transform:translate3d(-11%,0,0) scale(.77,.32); opacity:0 }
+  24%  { transform:translate3d(-7%,12%,0) scale(.88,.51); opacity:.34 }
+  48%  { transform:translate3d(-2%,31%,0) scale(1.04,.79); opacity:.51 }
+  72%  { transform:translate3d(5%,62%,0) scale(1.28,1.16); opacity:.47 }
+  88%  { transform:translate3d(11%,96%,0) scale(1.57,1.6); opacity:.30 }
+  100% { transform:translate3d(17%,143%,0) scale(1.92,2.1); opacity:0 }
 }
 .mist-scene[data-simple] > * {animation:none}
 .mist-scene[data-simple] .mist-mid {display:none}

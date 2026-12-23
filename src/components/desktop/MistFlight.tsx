@@ -162,6 +162,16 @@ function terrain(scene: Flight) {
   return { data:points.subarray(0,cursor), rows, shadows, roots:roots.subarray(0,rootCount) };
 }
 
+// The camera travels 120 units in a loop. Integer harmonics keep both
+// the moving air and the vegetation continuous at the world seam.
+const windField = `
+float gust(float x,float z) {
+  float t = z*.05235987756;
+  float wave = .48*sin(.73*x+5.*t-19.*phase);
+  float eddy = .24*sin(1.31*x-9.*t-31.*phase);
+  return .14+wave+eddy+.14*sin(.29*x+2.*t-7.*phase);
+}`;
+
 const vertex = `#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 crown;
@@ -169,6 +179,9 @@ layout(location=2) in vec4 root;
 layout(location=3) in vec3 shape;
 uniform float detailRange;
 uniform float plantRange;
+uniform float phase;
+uniform float flutter;
+${windField}
 flat out float species;
 uniform float cameraZ;
 uniform bool solid;
@@ -208,16 +221,39 @@ void main() {
     }
     p = vec3(root.x+shape.x*radial.x+shape.y*h,
              root.y+height*h,root.z+shape.x*radial.y);
+    float anchor = root.z+cameraZ;
+    float breeze = gust(root.x,anchor);
+    float flex = max(0.,h);
+    // Match trunk and branch motion at the joints. Only the free tips flutter.
+    float bend = height*flex*.035*breeze;
+    float tip = sin(phase*49.-root.x+anchor*.3141592654+position.y*6.);
+    float freeTip = reach*smoothstep(0.,.15,h);
+    bend += shape.x*freeTip*.055*tip;
+    if (crown.z>2.5 && flutter>0.) {
+      bend += .009*crown.y*flutter*sin(phase*113.+angle+position.x*9.+h*11.);
+    }
+    p.x += bend;
+    p.y -= .013*freeTip*abs(breeze);
     vec2 direction = crown.z<2.5 ? rotation*crown.xy : radial;
     woodAxis = direction;
     lighting = .16+.32*h+.32*dot(direction,vec2(.82,.56))+.13*shape.z;
   } else if (crown.z>3.5) {
     float limit = plantRange*(crown.z>5.5 ? 1. : .81);
     lighting = 1.-smoothstep(.68*limit,limit,depth);
-    // Collapse fully faded foliage into its base without moving it across the screen.
+    if (lighting>0. && crown.y>0.) {
+      float wind = gust(p.x,p.z);
+      float ripple = sin(p.x*2.6+p.z*.837758041-62.*phase);
+      float bend = (.071*wind+.017*ripple)*lighting*crown.y;
+      p.x += bend;
+      p.y -= abs(bend)*.29;
+    }
+    // Lower the tips during the distance fade.
     p.y -= (1.-lighting)*crown.y*.10;
   } else if (crown.z>0.) {
     tree.x = sign(crown.x);
+    if (crown.y>0. && depth<56.) {
+      p.x += .035*height*crown.y*gust(position.x,position.z)*(1.-smoothstep(24.,56.,depth));
+    }
   }
   float limit = min(detailRange,height*16.);
   blend = 1.-smoothstep(.67,1.,depth/max(.001,limit));
@@ -247,29 +283,52 @@ uniform sampler2D barkNormal;
 uniform float barkMix;
 uniform int steps;
 const vec3 sunRay = vec3(.82,1.,.56);
+${windField}
 
-float shadeAt(vec3 p) {
-  vec2 plane = p.xz-sunRay.xz*p.y;
-  vec2 block = textureLod(canopy,vec2(.5+plane.x/128.,plane.y/120.),0.).rg;
+vec2 canopyUV(vec3 p,float wind) {
+  vec2 plane=p.xz-sunRay.xz*p.y;
+  plane.x-=.054*wind;
+  return vec2(.5+plane.x/128.,plane.y/120.);
+}
+
+float shadeAt(vec3 p,float wind) {
+  vec2 block = textureLod(canopy,canopyUV(p,wind),0.).rg;
   float top = (block.g-1.)*24.;
   return block.r*smoothstep(-.24,.24,top-p.y)*(1.-smoothstep(39.,43.,abs(p.x)));
 }
 
 // Single scattering over the last few metres of the view ray. Sample in
 // world space so that shafts remain fixed to gaps in the moving canopy.
-vec3 mistLight(vec3 base,vec3 p) {
-  if (mode==3 || world.z>56. || p.y> -2.) return base;
+float driftingMist(vec3 p,float wind) {
+  float z=p.z*.05235987756;
+  float roll=sin(.57*p.x+4.*z-phase*3.+.31*p.y+.1*wind);
+  float veil=sin(1.03*p.x-7.*z-phase*5.+.8*roll);
+  return .93+.29*roll+.17*veil;
+}
+
+vec3 mistLight(vec3 base,vec3 p,float wind) {
+  if (world.z>56. || p.y> -2.) return base;
+  float fade=(1.-smoothstep(32.,56.,world.z))*smoothstep(2.,4.,-p.y);
+  float flow=driftingMist(p,wind);
+  if (mode==3) {
+    float low=smoothstep(4.,11.,-p.y);
+    return mix(base,vec3(.17,.33,.46),.105*fade*flow*low);
+  }
   vec3 view=normalize(world);
   float reach=min(length(world)*.64,5.2);
   float ds=reach/float(steps);
-  float trans=1., scatter=0.;
-  float density=mode==0 ? .067 : mode==1 ? .034 : .026;
+  float trans=1., scatter=0., shaft=0.;
+  float density=(mode==0 ? .072 : mode==1 ? .037 : .032)*flow;
   for(int i=0;i<6;i++) {
     if (i>=steps) break;
     vec3 q=p-view*((float(i)+.5)*ds);
     float mist=smoothstep(1.8,9.,-q.y);
     float opacity=1.-exp(-density*mist*ds);
-    float beam=1.-shadeAt(q);
+    float beam=1.-shadeAt(q,wind);
+    // Contrast open rays with the surrounding canopy, leaving open sky clear.
+    float nearby=textureLod(canopy,canopyUV(q,wind),3.5).r;
+    float clearing=smoothstep(.11,.44,nearby)*smoothstep(.65,.99,beam);
+    shaft+=trans*opacity*clearing;
     scatter+=trans*opacity*beam*beam;
     trans*=1.-opacity;
   }
@@ -278,7 +337,8 @@ vec3 mistLight(vec3 base,vec3 p) {
   vec3 sky=mode==0 ? vec3(.47,.55,.68) : vec3(.72,.76,.84);
   vec3 sunlight=mode==0 ? vec3(.88,.83,.79) : vec3(1.,.77,.49);
   vec3 fogged=base*trans+sky*.28*(1.-trans)+sunlight*scatter*phaseHG;
-  return mix(base,fogged,(1.-smoothstep(32.,56.,world.z))*smoothstep(2.,4.,-p.y));
+  fogged += sunlight*shaft*phaseHG*(mode==0 ? .94 : 1.36)*(1.-clamp(base,0.,1.));
+  return mix(base,fogged,fade);
 }
 
 vec3 litBark(vec3 p, float shade, vec3 fallback) {
@@ -314,7 +374,8 @@ void main() {
   vec3 normal = normalize(vec3(tree.x,1.,tree.y));
   vec3 point = vec3(x,y,track);
   float sun = dot(normal,normalize(sunRay));
-  float shadow = shadeAt(point);
+  float wind=gust(x,track);
+  float shadow = shadeAt(point,wind);
   float light = .45+.24*sun+.17*patchNoise-.34*shadow;
   bool bark = false;
   bool plant = tree.z>3.5;
@@ -418,8 +479,8 @@ void main() {
       if (mode==2) surface += vec3(.32,.29,.09)*edgeLight;
       if (mode==3) surface += vec3(.08,.28,.37)*edgeLight;
     }
-    if (tree.z<=0. && elevation>=0.) surface *= 1.-.48*shadow;
-    if (tree.z>0. || elevation>=0.) surface=mistLight(surface,point);
+    if (tree.z<=0. && elevation>=0.) surface *= 1.-.58*shadow;
+    if (tree.z>0. || elevation>=0.) surface=mistLight(surface,point,wind);
     vec3 air = mode==1 ? vec3(.74,.71,.81) : mode==2 ? vec3(.72,.73,.72) : vec3(.15,.33,.49);
     surface=mix(surface,air,.54*smoothstep(10.,72.,d));
     float alpha = 1.-smoothstep(30.,76.,d);
@@ -430,7 +491,7 @@ void main() {
   if (bark) forest = wood*.64+vec3(.016,.026,.047);
   else if (tree.z>0.) forest = forest*tint+vec3(.165,.195,.202)*edgeLight;
   forest = mix(forest,vec3(.56,.62,.71),.07*smoothstep(-12.,-5.,y));
-  forest=mistLight(forest,point);
+  forest=mistLight(forest,point,wind);
   float valley = smoothstep(6.,15.,-y + 1.6*sin(.22*world.x+y*.4));
   float haze = 1.-exp(-.016*max(0.,d-6.));
   vec3 ridge = mix(forest, vec3(.59,.61,.75),haze);
@@ -499,6 +560,7 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
   const mode = {mist:0,alpine:1,coast:2,aurora:3}[sceneId];
   gl.uniform1i(gl.getUniformLocation(program,"mode"),mode);
   const phase = gl.getUniformLocation(program,"phase");
+  const flutter = gl.getUniformLocation(program,"flutter");
   const offset = gl.getUniformLocation(program,"offset");
   const aspect = gl.getUniformLocation(program,"aspect");
   const solid = gl.getUniformLocation(program,"solid");
@@ -517,6 +579,7 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
       const range = trees ? Math.min(21,reach+5*narrow)*scale : 0;
       material?.update();
       gl.uniform1i(steps,fogSteps(mobile.matches,scale));
+      gl.uniform1f(flutter,mobile.matches || scale<1 ? 0 : 1);
       gl.uniform1f(aspect,ratio);
       gl.uniform1f(detailRange,range);
       gl.uniform1f(plantRange,(mobile.matches ? 20 : 26)*scale*scale);
