@@ -34,7 +34,11 @@ function heightAt(x: number, z: number, scene: Flight) {
       return Math.min(-3,bed);
     }
     const bank=Math.abs(x-3*Math.sin(2*t)-Math.cos(4*t))-2.6;
-    return -10+Math.min(4.8,bank*.6)+fold*.58+rock*.48;
+    // Stagger the shoulders on either bank without moving the waterline.
+    const ridge=3.55+.94*Math.sin(.195*x+2*t)+.61*Math.cos(.32*x-3*t);
+    const rise=bank*.6;
+    const shoulder=Math.max(0,1-Math.abs(rise-ridge)/2);
+    return -10+Math.min(ridge,rise)-.5*shoulder*shoulder+fold*.58+rock*.48;
   }
   return -11 + 3.7 * Math.cos(5*t + 1.45*Math.sin(x*.094 + t))
     + 1.85 * Math.sin(.153*x - 3*t) + 1.05 * Math.cos(.29*x + 8*t)
@@ -510,8 +514,20 @@ void main() {
     } else if (mode==3 && elevation<0.) {
       vec2 drift = vec2(cos(phase*3.),sin(phase*3.))*.012;
       float ripple = (texture(landNoise,uv*vec2(.46,6.)+drift).r-.5)*.14 + detail*.036;
-      surface = vec3(.035,.127,.205) + ripple*.4;
-      surface += vec3(.026,.25,.17)*pow(.5+.5*sin(x*.9+sin(3.*t)+phase+ripple),4.);
+      // March the reflected ray through the existing canopy projection.
+      vec3 n=normalize(vec3(.075*detail,1.,ripple));
+      vec3 ray=reflect(normalize(world),n);
+      float cover=0.;
+      int taps=steps<=3 ? 2 : 4;
+      for (int i=0;i<taps;i++) {
+        vec3 q=point+ray*((float(i)+.6)*8./float(taps));
+        vec2 blocker=textureLod(canopy,canopyUV(q,wind),2.).rg;
+        cover=max(cover,blocker.r*smoothstep(-.8,.8,(blocker.g-1.)*24.-q.y));
+      }
+      float arc=.5+.5*sin(6.*ray.x+3.*ray.y+sin(3.*t)+phase+5.*ripple);
+      float fresnel=pow(1.-clamp(dot(-normalize(world),n),0.,1.),5.);
+      vec3 sky=vec3(.09,.23,.34)+vec3(.054,.39,.26)*pow(arc,4.);
+      surface=mix(vec3(.025,.085,.145),sky,(.40+.53*fresnel)*(1.-.87*cover))+ripple*.31;
     } else if (mode==2) {
       surface = mix(vec3(.20,.18,.16),vec3(.65,.53,.35),shade);
       surface=mix(surface,vec3(.17,.225,.115)*(.62+shade),smoothstep(-9.4,-8.3,y)*.8);
@@ -541,11 +557,13 @@ void main() {
     surface=mix(surface,air,.54*smoothstep(10.,72.,d));
     float alpha = 1.-smoothstep(30.,76.,d);
     if (mode==3) {
-      // Project onto the mountain plate. Fade elevated silhouettes before the valley floor.
-      float skyline = 1.-smoothstep(.025,.193,-y/d);
-      float auroraVeil = smoothstep(7.,38.,d)*(.31+.46*skyline);
-      surface=mix(surface,vec3(.125,.242,.363),auroraVeil);
-      alpha *= 1.-skyline*smoothstep(10.,40.,d);
+      // Keep near ridges opaque. World-space folds vary the extinction distance.
+      float folds=sin(.32*x+3.*t)+.65*cos(.56*x-5.*t);
+      float valley=smoothstep(5.,10.,-y+.72*folds);
+      float path=d+4.*folds;
+      vec3 haze=mix(vec3(.083,.174,.286),vec3(.153,.303,.435),valley);
+      surface=mix(surface,haze,smoothstep(9.,47.,path)*(.76+.18*valley));
+      alpha=1.-smoothstep(32.,68.,path);
     }
     color=vec4(surface*alpha,alpha);
     return;
