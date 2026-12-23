@@ -59,7 +59,9 @@ function terrain(scene: Flight) {
     const a = Math.max(0,i-1), b = Math.min(stride-1,i+1);
     const dx = (sample(a,j)-sample(b,j))/(xs[b]-xs[a]);
     const dz = sample(i,j-1)-sample(i,j+1);
-    vertex(xs[i],water ? Math.max(-10,h) : h,j/2,dx,dz,water ? Math.min(0,h+10) : 0);
+    // Keep signed elevation above sea level for shoreline interpolation.
+    // Bias by 16 so all ground values stay below the positive crown range.
+    vertex(xs[i],water ? Math.max(-10,h) : h,j/2,dx,dz,water ? h+10-16 : 0);
   }
   for (let z=0; z<PERIOD; z++) {
     for (let j=z*2; j<z*2+2; j++) {
@@ -77,7 +79,7 @@ function terrain(scene: Flight) {
         const u=x+random(), v=z+random(), y=heightAt(u,v,scene)-.18;
         if ((water && y < -9.85) || (scene==="alpine" && (y>-7 || random()<.7))) continue;
         const h=(.72+random()*.96)*(.72+.39*grove), r=h*(.21+.14*random()), shade=.52+.48*random();
-        const tip=u+(random()-.5)*r*.34;
+        const tip=u+(random()-.5)*r*.52;
         // Fold the two sides towards the camera to give crowns depth in motion.
         vertex(u-r,y,v,-1,0,shade);
         if (near) {
@@ -137,13 +139,14 @@ void main() {
     float side = tree.x/max(.001,1.-h);
     float tier = fract(h*(6.+tree.z*5.)+.31*abs(side)+tree.z*19.+grain*.28);
     float branch = smoothstep(.03,.32,tier)*(1.-smoothstep(.33,1.,tier));
-    float edge = .56+.32*branch+.20*grain+.08*sin(h*79.+tree.z*65.);
+    float edge = .56+.32*branch+.30*grain+.11*sin(h*79.+tree.z*65.+sign(side)*1.7);
     if (abs(side)>edge) discard;
     light = .04+.35*h+.19*side+.13*branch+.24*grain+.25*tree.z;
   }
   if (mode != 0) {
     float detail = patchNoise+.55*(texture(landNoise,uv*4.).r-.5)+.28*grain;
     float shade = clamp(.19+.42*normal.y+.26*sun+.24*detail,0.,1.);
+    float elevation = tree.z+16.;
     vec3 surface;
     if (mode == 1) {
       float snow = smoothstep(.37,.84,normal.y-.025*(y+7.)+.32*detail);
@@ -151,11 +154,11 @@ void main() {
       surface += vec3(.32,.19,.09)*smoothstep(-9.,-3.,y)*shade;
       if (tree.z>0.) surface=vec3(.07,.11,.17)*(.6+light);
       surface=mix(surface,vec3(.78,.75,.85),.65*smoothstep(12.,17.,-y));
-    } else if (tree.z<-.001 || y<=-9.999) {
+    } else if (elevation<0.) {
       vec2 drift = vec2(cos(phase*3.),sin(phase*3.))*.012;
       float ripple = (texture(landNoise,uv*vec2(.46,6.)+drift).r-.5)*.14 + detail*.036;
       if (mode==2) {
-        float depth = max(0.,-tree.z);
+        float depth = -elevation;
         float swell = sin(x*2.7+17.*t-phase*15.+.55*sin(9.*t+x));
         float crossWave = sin(x*1.2-39.*t+phase*21.+.6*swell);
         float crest = .63*swell+.37*crossWave+detail*.35;
@@ -179,7 +182,7 @@ void main() {
       surface = vec3(.41,.59,.79)*shade;
       if (tree.z>0.) surface=vec3(.03,.09,.16)+vec3(.24,.34,.47)*smoothstep(.48,.72,light);
     }
-    if (tree.z==0. && (mode==1 || y>-9.99)) surface *= 1.-.27*shadow*(1.-smoothstep(-8.8,-7.,y));
+    if (tree.z<=0. && (mode==1 || y>-9.99)) surface *= 1.-.27*shadow*(1.-smoothstep(-8.8,-7.,y));
     vec3 air = mode==1 ? vec3(.74,.71,.81) : mode==2 ? vec3(.72,.73,.72) : vec3(.15,.33,.49);
     surface=mix(surface,air,.54*smoothstep(10.,72.,d));
     float alpha = 1.-smoothstep(30.,76.,d);
