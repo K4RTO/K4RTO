@@ -29,10 +29,23 @@ function heightAt(x: number, z: number, scene: Flight) {
     + .44 * Math.sin(.57*x - 9*t) + .19 * Math.cos(1.25*x + 19*t);
 }
 
+function quality(scale:number, slowFrames:number) {
+  return slowFrames>=12 ? Math.max(.7,scale-.15) : scale;
+}
+
 function terrain(scene: Flight) {
   const water = scene==="coast" || scene==="aurora";
-  // Fixed upper bound, avoiding large temporary JS arrays during a switch.
-  const points = new Float32Array(120 * 208 * 15 * 6);
+  // Half-unit samples near the flight path, coarser flanks outside the foreground.
+  const xs: number[] = [];
+  for (let x=-104; x<104; x+=Math.abs(x+.25)<20 ? .5 : Math.abs(x+.25)<48 ? 1 : 2) xs.push(x);
+  xs.push(104);
+  const stride = xs.length;
+  const heights = new Float32Array(PERIOD*2*stride);
+  for (let j=0; j<PERIOD*2; j++) {
+    for (let i=0; i<stride; i++) heights[j*stride+i]=heightAt(xs[i],j/2,scene);
+  }
+  const sample = (i:number,j:number) => heights[((j+PERIOD*2)%(PERIOD*2))*stride+i];
+  const points = new Float32Array(PERIOD * ((stride-1)*12 + (208+40*3)*6) * 6);
   const rows = [0];
   let cursor = 0;
   function vertex(x:number,y:number,z:number,u:number,v:number,shade:number) {
@@ -41,23 +54,39 @@ function terrain(scene: Flight) {
   }
   let seed = 917;
   const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
-  function ground(x: number, z: number) {
-    const h = heightAt(x,z,scene);
-    vertex(x,water ? Math.max(-10,h) : h,z,0,0,water ? Math.min(0,h+10) : 0);
+  function ground(i:number,j:number) {
+    const h = sample(i,j);
+    const a = Math.max(0,i-1), b = Math.min(stride-1,i+1);
+    const dx = (sample(a,j)-sample(b,j))/(xs[b]-xs[a]);
+    const dz = sample(i,j-1)-sample(i,j+1);
+    vertex(xs[i],water ? Math.max(-10,h) : h,j/2,dx,dz,water ? Math.min(0,h+10) : 0);
   }
   for (let z=0; z<PERIOD; z++) {
+    for (let j=z*2; j<z*2+2; j++) {
+      for (let i=0; i<stride-1; i++) {
+        ground(i,j); ground(i+1,j); ground(i,j+1);
+        ground(i+1,j); ground(i+1,j+1); ground(i,j+1);
+      }
+    }
     for (let x=-104; x<104; x++) {
-      ground(x,z); ground(x+1,z); ground(x,z+1);
-      ground(x+1,z); ground(x+1,z+1); ground(x,z+1);
-      // Fir crowns are rooted in the same surface, denser around the route.
-      const count = Math.abs(x)<24 ? 3 : 1;
+      const near = x>=-20 && x<20;
+      const grove = .64+.21*Math.sin(.86*x+z*Math.PI/6)+.15*Math.cos(.41*x-z*Math.PI/10);
+      const count = near ? 4 : 1;
       for (let i=0; i<count; i++) {
-        const u=x+random(), v=z+random(), y=heightAt(u,v,scene)-.24;
-        if ((water && y < -9.85) || (scene==="alpine" && (y>-7 || random()<.72))) continue;
-        const h=.68+random()*.88, r=h*.27, shade=.6+.4*random();
+        if (random()>grove) continue;
+        const u=x+random(), v=z+random(), y=heightAt(u,v,scene)-.18;
+        if ((water && y < -9.85) || (scene==="alpine" && (y>-7 || random()<.7))) continue;
+        const h=(.72+random()*.96)*(.72+.39*grove), r=h*(.21+.14*random()), shade=.52+.48*random();
+        const tip=u+(random()-.5)*r*.34;
+        // Fold the two sides towards the camera to give crowns depth in motion.
         vertex(u-r,y,v,-1,0,shade);
+        if (near) {
+          vertex(u,y,v-r*.75,0,0,shade);
+          vertex(tip,y+h,v,0,1,shade);
+          vertex(u,y,v-r*.75,0,0,shade);
+        }
         vertex(u+r,y,v,1,0,shade);
-        vertex(u,y+h,v,0,1,shade);
+        vertex(tip,y+h,v,0,1,shade);
       }
     }
     rows.push(cursor/6);
@@ -93,50 +122,64 @@ out vec4 color;
 void main() {
   float d = world.z;
   float y = world.y;
-  float grain = sin(world.x*17.0 + y*8.0)*sin(y*23.0-world.x*4.0);
-  float light = .5 + .14*sin(world.x*.76 + y*.9) + .08*grain;
+  float x = world.x;
+  float t = track * .05235987756;
+  vec2 uv = vec2(x + y*.42, track) / 120.;
+  float grain = texture(landNoise,uv*9.).r-.5;
+  float patchNoise = texture(landNoise,uv).r-.5;
+  vec3 normal = normalize(vec3(tree.x,1.,tree.y));
+  float sun = dot(normal,vec3(.68,.64,-.36));
+  float grove = .64+.21*sin(.86*x+10.*t)+.15*cos(.41*x-6.*t);
+  float shadow = smoothstep(.26,.94,grove+.36*patchNoise);
+  float light = .42+.24*sun+.17*patchNoise-.19*shadow;
   if (tree.z > 0.) {
-    float edge = .76 + .16*sin(41.*tree.y + tree.z*7.) + .08*grain;
-    if (abs(tree.x) > (1.-tree.y)*edge) discard;
-    light = .18 + tree.y*.28 + .15*tree.x + .13*grain + .19*tree.z;
+    float h = tree.y;
+    float side = tree.x/max(.001,1.-h);
+    float tier = fract(h*(6.+tree.z*5.)+.31*abs(side)+tree.z*19.+grain*.28);
+    float branch = smoothstep(.03,.32,tier)*(1.-smoothstep(.33,1.,tier));
+    float edge = .56+.32*branch+.20*grain+.08*sin(h*79.+tree.z*65.);
+    if (abs(side)>edge) discard;
+    light = .04+.35*h+.19*side+.13*branch+.24*grain+.25*tree.z;
   }
   if (mode != 0) {
-    float t = track * .05235987756;
-    float x = world.x;
-    // Integer repeats along track keep every octave continuous at the join.
-    vec2 uv = vec2(x + y*.42, track) / 120.;
-    vec2 drift = vec2(cos(phase*3.),sin(phase*3.))*.012;
-    float detail = texture(landNoise,uv).r - .5
-      + .55*(texture(landNoise,uv*4.).r-.5)
-      + .28*(texture(landNoise,uv*13.).r-.5);
-    float slope = abs(normalize(cross(dFdx(world),dFdy(world))).y);
-    float shade = clamp(.30+.44*slope+.24*detail,0.,1.);
+    float detail = patchNoise+.55*(texture(landNoise,uv*4.).r-.5)+.28*grain;
+    float shade = clamp(.19+.42*normal.y+.26*sun+.24*detail,0.,1.);
     vec3 surface;
     if (mode == 1) {
-      float snow = smoothstep(.14,.89,shade-.028*(y+6.)+.16*detail);
-      surface = mix(vec3(.15,.19,.28)*(.55+shade), vec3(.64,.71,.86),snow);
+      float snow = smoothstep(.37,.84,normal.y-.025*(y+7.)+.32*detail);
+      surface = mix(vec3(.15,.19,.28)*(.55+shade), vec3(.57,.65,.81)+vec3(.26,.21,.14)*sun+.09*detail,snow);
       surface += vec3(.32,.19,.09)*smoothstep(-9.,-3.,y)*shade;
       if (tree.z>0.) surface=vec3(.07,.11,.17)*(.6+light);
       surface=mix(surface,vec3(.78,.75,.85),.65*smoothstep(12.,17.,-y));
     } else if (tree.z<-.001 || y<=-9.999) {
+      vec2 drift = vec2(cos(phase*3.),sin(phase*3.))*.012;
       float ripple = (texture(landNoise,uv*vec2(.46,6.)+drift).r-.5)*.14 + detail*.036;
-      float foam = 1.-smoothstep(0.,.65,-tree.z+ripple*4.);
       if (mode==2) {
-        surface = mix(vec3(.08,.22,.26),vec3(.45,.60,.63),smoothstep(12.,65.,d))+ripple;
-        surface += vec3(.49,.47,.41)*foam;
-        surface += .11*smoothstep(.035,.09,ripple);
+        float depth = max(0.,-tree.z);
+        float swell = sin(x*2.7+17.*t-phase*15.+.55*sin(9.*t+x));
+        float crossWave = sin(x*1.2-39.*t+phase*21.+.6*swell);
+        float crest = .63*swell+.37*crossWave+detail*.35;
+        float shore = 1.-smoothstep(.05,2.8,depth);
+        float wash = depth+.20*crest+.27*detail;
+        float breaker = sin(8.*wash+phase*22.+2.*sin(15.*t));
+        float foam = (1.-smoothstep(.02,.44,wash))+.55*shore*smoothstep(.68,1.2,breaker+detail);
+        vec3 sea = mix(vec3(.035,.155,.22),vec3(.105,.45,.45),shore);
+        sea += ripple+.027*crest+.15*smoothstep(.72,1.18,crest+ripple*5.);
+        surface = mix(sea,vec3(.57,.67,.69),smoothstep(9.,68.,d));
+        surface = mix(surface,vec3(.87,.91,.88),clamp(foam*(.72+.6*detail),0.,1.));
       } else {
         surface = vec3(.035,.127,.205) + ripple*.4;
         surface += vec3(.026,.25,.17)*pow(.5+.5*sin(x*.9+sin(3.*t)+phase+ripple),4.);
       }
     } else if (mode==2) {
       surface = mix(vec3(.20,.18,.16),vec3(.65,.53,.35),shade);
-      if(y>-8.6) surface=mix(surface,vec3(.19,.24,.10),.64);
+      surface=mix(surface,vec3(.17,.225,.115)*(.62+shade),smoothstep(-9.4,-8.3,y)*.8);
       if(tree.z>0.) surface=vec3(.28,.34,.12)*light;
     } else {
       surface = vec3(.41,.59,.79)*shade;
       if (tree.z>0.) surface=vec3(.03,.09,.16)+vec3(.24,.34,.47)*smoothstep(.48,.72,light);
     }
+    if (tree.z==0. && (mode==1 || y>-9.99)) surface *= 1.-.27*shadow*(1.-smoothstep(-8.8,-7.,y));
     vec3 air = mode==1 ? vec3(.74,.71,.81) : mode==2 ? vec3(.72,.73,.72) : vec3(.15,.33,.49);
     surface=mix(surface,air,.54*smoothstep(10.,72.,d));
     float alpha = 1.-smoothstep(30.,76.,d);
@@ -168,7 +211,7 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
   if (!buffer) { gl.deleteProgram(program); return; }
   const noise = gl.createTexture();
   if (!noise) { gl.deleteBuffer(buffer); gl.deleteProgram(program); return; }
-  const size = sceneId === "mist" ? 1 : 256;
+  const size = 256;
   const pixels = new Uint8Array(size*size);
   let seed = 29;
   for (let i=0; i<pixels.length; i++) {
@@ -222,11 +265,27 @@ export default function MistFlight({sceneId}:{sceneId:Flight}) {
     let scene = createScene(gl,sceneId);
     if (!scene) return;
     let frame = 0, elapsed = 0, last = 0;
+    const touch = matchMedia("(pointer: coarse)");
+    let scale = 1, samples = 0, slow = 0;
     function tick(now: number) {
       if (!scene || !canvas || document.hidden) return;
       frame = requestAnimationFrame(tick);
       if (last && now-last < 32) return;
-      if (last) elapsed += now-last;
+      if (last) {
+        const dt = now-last;
+        elapsed += dt;
+        if (touch.matches && scale>.7 && dt<200) {
+          if (dt>46) slow++;
+          if (++samples===60) {
+            const next = quality(scale,slow);
+            samples = slow = 0;
+            if (next!==scale) {
+              scale = next;
+              sizeCanvas();
+            }
+          }
+        }
+      }
       last = now;
       scene.draw(elapsed);
       if (!canvas.dataset.ready) canvas.dataset.ready = "true";
@@ -236,12 +295,17 @@ export default function MistFlight({sceneId}:{sceneId:Flight}) {
       last = 0;
       if (!document.hidden) frame = requestAnimationFrame(tick);
     }
-    function resize() {
+    function sizeCanvas() {
       if (!canvas) return;
-      const limit = matchMedia("(pointer: coarse)").matches ? 1100 : 1536;
-      const ratio = Math.min(devicePixelRatio, limit/Math.max(innerWidth,innerHeight));
+      const limit = touch.matches ? 1100 : 1536;
+      const ratio = scale*Math.min(devicePixelRatio, limit/Math.max(innerWidth,innerHeight));
       canvas.width = Math.round(innerWidth*ratio);
       canvas.height = Math.round(innerHeight*ratio);
+    }
+    function resize() {
+      scale = 1;
+      samples = slow = 0;
+      sizeCanvas();
       resume();
     }
     function lost(event: Event) {
