@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 
 import { treeTint, understory } from "./FlightUnderstory";
+import { coastalLight, tide } from "./FlightCoast";
 import { loadBark } from "./FlightLighting";
 import { createFirs } from "./FlightTrees";
 import { forestAtlas } from "./FlightForest";
@@ -19,11 +20,18 @@ function heightAt(x: number, z: number, scene: Flight) {
     const fold = Math.sin(3*t+x*.21)+.62*Math.cos(7*t-.31*x);
     if (scene==="alpine") {
       const edge = Math.abs(x-3*Math.sin(2*t));
-      return Math.min(-3,-16 + Math.min(11,edge*.57) + fold*2.35 + rock*2.4);
+      const crag = .34-Math.abs(Math.sin(x*1.14+11*t+.72*fold))*.57;
+      return Math.min(-3,-16 + Math.min(11,edge*.57) + fold*2.35 + rock*2.4 + crag);
     }
     if (scene==="coast") {
       const bank=x-3-4.5*Math.sin(2*t)-2.8*Math.cos(5*t);
-      return Math.min(-3,-10+Math.min(5,bank*.73)+fold*1.55+rock);
+      const bed = -10+Math.min(5,bank*.73)+fold*1.55+rock;
+      if (bed< -8.9 && bed> -13.6) {
+        const ledge = Math.sin(2.21*x+24*t+.72*fold)*.63+Math.cos(1.32*x-33*t)*.37;
+        const reef = Math.max(0,ledge-.26)*Math.min(1,-8.9-bed,bed+13.6);
+        return bed+reef*2.35;
+      }
+      return Math.min(-3,bed);
     }
     const bank=Math.abs(x-3*Math.sin(2*t)-Math.cos(4*t))-2.6;
     return -10+Math.min(4.8,bank*.6)+fold*.58+rock*.48;
@@ -65,14 +73,18 @@ function fogSteps(touch:boolean, scale:number) {
   return touch ? (scale<1 ? 2 : 3) : (scale<1 ? 4 : 6);
 }
 
+// Normalize to unit height for the CPU shadow projection and both shaders.
+const inlandSun = [.82,1,.56] as const;
+const coastalSun = [-.28/.48,1,.84/.48] as const;
+
 // Project branch tiers onto y=0 parallel to the shader's sunlight.
 // R stores optical coverage, G the highest blocker along that ray.
-function castCrown(map:Uint8Array,x:number,y:number,z:number,h:number,width:number) {
+function castCrown(map:Uint8Array,x:number,y:number,z:number,h:number,width:number,ray:readonly number[]=inlandSun) {
   if (Math.abs(x)>44) return;
   const steps = Math.ceil(9*h);
   for (let k=0;k<steps;k++) {
     const t=k/steps, level=y+h*(.2+.8*t);
-    const cx=Math.round(512+8*(x-.82*level)), cz=Math.round((z-.56*level)*1024/PERIOD);
+    const cx=Math.round(512+8*(x-ray[0]*level)), cz=Math.round((z-ray[2]*level)*1024/PERIOD);
     const r=1+width*7*(1-t)*(.78+.22*Math.cos(k*2.4));
     for (let j=-Math.floor(r);j<=r;j++) {
       for (let i=-Math.floor(r);i<=r;i++) {
@@ -99,7 +111,9 @@ function terrain(scene: Flight) {
     for (let i=0; i<stride; i++) heights[j*stride+i]=heightAt(xs[i],j/2,scene);
   }
   const sample = (i:number,j:number) => heights[((j+PERIOD*2)%(PERIOD*2))*stride+i];
-  const points = new Float32Array(PERIOD * ((stride-1)*12 + (168+40*5)*6 + 40*24) * 6);
+  // At most one spray quad per horizontal grid edge, two rows per unit.
+  const rowSize = (stride-1)*(scene==="coast" ? 24 : 12) + (168+40*5)*6 + 40*24;
+  const points = new Float32Array(PERIOD*rowSize*6);
   const roots = new Float32Array(PERIOD*40*5*7);
   let rootCount = 0;
   const rows = [0];
@@ -127,6 +141,16 @@ function terrain(scene: Flight) {
       for (let i=0; i<stride-1; i++) {
         ground(i,j); ground(i+1,j); ground(i,j+1);
         ground(i+1,j); ground(i+1,j+1); ground(i,j+1);
+        if (scene==="coast") {
+          const lo=sample(i,j)+10, hi=sample(i+1,j)+10;
+          if ((lo<0)===(hi<0)) continue;
+          const shore=xs[i]-lo*(xs[i+1]-xs[i])/(hi-lo);
+          const power=Math.min(1,Math.abs(hi-lo)*1.65);
+          // Material 7 marks spray. All six corners share one impact point.
+          const emit=(u:number,v:number)=>vertex(shore,-10,j/2,u,v,7+power);
+          emit(-1,0); emit(1,0); emit(-1,1);
+          emit(-1,1); emit(1,0); emit(1,1);
+        }
       }
     }
     for (let x=-104; x<104; x++) {
@@ -138,13 +162,13 @@ function terrain(scene: Flight) {
       for (let i=0; i<count; i++) {
         if (random()>.14+moisture) continue;
         const u=x+random(), v=z+random(), y=heightAt(u,v,scene)-.09;
-        if ((water && y < -9.85) || (scene==="alpine" && (y>-7 || random()<.65))) continue;
+        if ((water && y < (scene==="coast" ? -9.45 : -9.85)) || (scene==="alpine" && (y>-7 || random()<.65))) continue;
         const slope = Math.abs(heightAt(u+.4,v,scene)-heightAt(u-.4,v,scene));
         if (slope>.56+random()*.95) continue;
         const h=(.64+random()*1.05)*(.71+.53*moisture);
         const r=h*(.25+.13*random()), shade=treeTint(moisture,slope,y,random());
         const lean=(random()-.5)*r*.44;
-        castCrown(shadows,u,y,v,h,r);
+        castCrown(shadows,u,y,v,h,r,scene==="coast" ? coastalSun : inlandSun);
         if (near) {
           roots[rootCount++]=u; roots[rootCount++]=y; roots[rootCount++]=v;
           roots[rootCount++]=h; roots[rootCount++]=r; roots[rootCount++]=lean; roots[rootCount++]=shade;
@@ -181,6 +205,9 @@ uniform float detailRange;
 uniform float plantRange;
 uniform float phase;
 uniform float flutter;
+uniform bool ocean;
+uniform vec3 sunRay;
+${tide}
 ${windField}
 flat out float species;
 uniform float cameraZ;
@@ -236,7 +263,21 @@ void main() {
     p.y -= .013*freeTip*abs(breeze);
     vec2 direction = crown.z<2.5 ? rotation*crown.xy : radial;
     woodAxis = direction;
-    lighting = .16+.32*h+.32*dot(direction,vec2(.82,.56))+.13*shape.z;
+    lighting = .16+.32*h+.32*dot(direction,normalize(sunRay.xz))+.13*shape.z;
+  } else if (ocean && crown.z>6.5) {
+    float a=arrival(p.x,p.z*.05235987756);
+    float age=fract((a+.57)/6.283185307)*2.95;
+    float power=crown.z-7.;
+    float rise=clamp(4.*age*(1.-age),0.,1.);
+    float amount=(.36+.64*power)*(1.-smoothstep(15.,33.+flutter*10.,depth));
+    lighting=age;
+    p.x+=amount*(crown.x*(.34+.48*rise)+.25*rise);
+    p.y+=amount*crown.y*(.63+.39*power)*rise;
+    p.z-=.08;
+  } else if (ocean && crown.z<=0.) {
+    float depthBelow=-(crown.z+16.);
+    float lift=tideHeight(p.x,p.z*.05235987756,depthBelow);
+    p.y=max(-10.-depthBelow,-10.+lift);
   } else if (crown.z>3.5) {
     float limit = plantRange*(crown.z>5.5 ? 1. : .81);
     lighting = 1.-smoothstep(.68*limit,limit,depth);
@@ -282,7 +323,7 @@ uniform sampler2D barkColor;
 uniform sampler2D barkNormal;
 uniform float barkMix;
 uniform int steps;
-const vec3 sunRay = vec3(.82,1.,.56);
+uniform vec3 sunRay;
 ${windField}
 
 vec2 canopyUV(vec3 p,float wind) {
@@ -362,6 +403,8 @@ vec3 litBark(vec3 p, float shade, vec3 fallback) {
   vec3 linear=albedo*albedo*(.20+.76*direct)+spec*direct;
   return mix(fallback,sqrt(max(vec3(0.),linear)),barkMix);
 }
+${tide}
+${coastalLight}
 out vec4 color;
 void main() {
   float d = world.z;
@@ -371,6 +414,12 @@ void main() {
   vec2 uv = vec2(x + y*.42, track) / 120.;
   float grain = texture(landNoise,uv*9.).r-.5;
   float patchNoise = texture(landNoise,uv).r-.5;
+  if (tree.z>6.5) {
+    float fleck=textureLod(landNoise,(tree.xy+vec2(track,lighting))*.11,0.).r-.5;
+    if (steps<=3 && abs(tree.x)>.77) discard;
+    color=vec4(spray(lighting,abs(tree.x),tree.y,fleck),1.);
+    return;
+  }
   vec3 normal = normalize(vec3(tree.x,1.,tree.y));
   vec3 point = vec3(x,y,track);
   float sun = dot(normal,normalize(sunRay));
@@ -433,41 +482,43 @@ void main() {
     float shade = clamp(.19+.42*normal.y+.26*sun+.24*detail,0.,1.);
     float elevation = tree.z+16.;
     vec3 surface;
+    if (mode==2 && tree.z<=0.) {
+      float runup=tideHeight(x,t,-elevation);
+      if (elevation<runup) {
+        vec3 water=seaLight(world,-elevation,t,detail,grain);
+        float alpha=1.-smoothstep(30.,76.,d);
+        color=vec4(water*alpha,alpha);
+        return;
+      }
+    }
     if (mode == 1) {
       float strata = texture(landNoise,vec2((x+.3*y)*.032,track/120.+y*.004)).r-.5;
-      float snow = smoothstep(.37,.84,normal.y-.025*(y+7.)+.32*detail+.17*strata);
+      float seam = abs(strata+.15*grain+.14*detail);
+      float fissure=(1.-smoothstep(.01,.092,seam))*(1.-smoothstep(18.,46.,d));
+      float snow = smoothstep(.37,.84,normal.y-.025*(y+7.)+.32*detail+.17*strata-.14*fissure-.10*normal.x);
+      shade*=1.-.39*fissure;
       surface = mix(vec3(.15,.19,.28)*(.55+shade), vec3(.57,.65,.81)+vec3(.26,.21,.14)*sun+.09*detail,snow);
       surface += .14*strata*(1.-snow)-vec3(.07,.045,.012)*snow*max(0.,-sun);
       surface += vec3(.32,.19,.09)*smoothstep(-9.,-3.,y)*shade;
       if (tree.z>0.) surface=vec3(.07,.11,.17)*(.6+light);
       surface=mix(surface,vec3(.78,.75,.85),.65*smoothstep(12.,17.,-y));
-    } else if (elevation<0.) {
+    } else if (mode==3 && elevation<0.) {
       vec2 drift = vec2(cos(phase*3.),sin(phase*3.))*.012;
       float ripple = (texture(landNoise,uv*vec2(.46,6.)+drift).r-.5)*.14 + detail*.036;
-      if (mode==2) {
-        float depth = -elevation;
-        float swell = sin(x*2.7+17.*t-phase*15.+.55*sin(9.*t+x));
-        float crossWave = sin(x*1.2-39.*t+phase*21.+.6*swell);
-        float crest = .63*swell+.37*crossWave+detail*.35;
-        float shore = 1.-smoothstep(.05,2.8,depth);
-        float wash = depth+.20*crest+.27*detail;
-        float breaker = sin(8.*wash+phase*22.+2.*sin(15.*t));
-        float foam = (1.-smoothstep(.02,.44,wash))+.55*shore*smoothstep(.68,1.2,breaker+detail);
-        vec3 sea = mix(vec3(.035,.155,.22),vec3(.105,.45,.45),shore);
-        float glint = texture(landNoise,uv*vec2(4.,31.)-drift*2.).r;
-        sea += ripple+.021*crest+.30*smoothstep(.8,1.1,glint+.21*crest+ripple);
-        sea += shore*vec3(.02,.09,.065)*(.5+detail);
-        foam += .32*shore*smoothstep(.52,.96,glint+.26*breaker+.23*detail);
-        surface = mix(sea,vec3(.57,.67,.69),smoothstep(9.,68.,d));
-        surface = mix(surface,vec3(.87,.91,.88),clamp(foam*(.72+.6*detail),0.,1.));
-      } else {
-        surface = vec3(.035,.127,.205) + ripple*.4;
-        surface += vec3(.026,.25,.17)*pow(.5+.5*sin(x*.9+sin(3.*t)+phase+ripple),4.);
-      }
+      surface = vec3(.035,.127,.205) + ripple*.4;
+      surface += vec3(.026,.25,.17)*pow(.5+.5*sin(x*.9+sin(3.*t)+phase+ripple),4.);
     } else if (mode==2) {
       surface = mix(vec3(.20,.18,.16),vec3(.65,.53,.35),shade);
       surface=mix(surface,vec3(.17,.225,.115)*(.62+shade),smoothstep(-9.4,-8.3,y)*.8);
       if(tree.z>0.) surface=vec3(.26,.365,.17)*light+vec3(.018,.042,.028);
+      else {
+        float wet=1.-smoothstep(.11,.67,elevation+.13*detail);
+        float cleft=1.-smoothstep(.01,.09,abs(detail+.27*grain));
+        float flash=pow(max(0.,dot(reflect(normalize(world),normal),normalize(sunRay))),19.);
+        vec3 rock=vec3(.38,.34,.31)*(.44+.61*shade+.22*grain-.19*cleft);
+        rock=rock*(1.-wet*.48)+wet*vec3(.63,.68,.72)*(.08+.62*flash);
+        surface=mix(rock,surface,smoothstep(.46,1.72,elevation+.25*detail));
+      }
     } else {
       surface = vec3(.41,.59,.79)*shade;
       if (tree.z>0.) surface=vec3(.03,.09,.16)+vec3(.24,.34,.47)*smoothstep(.48,.72,light);
@@ -559,6 +610,9 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
   gl.enable(gl.DEPTH_TEST);
   const mode = {mist:0,alpine:1,coast:2,aurora:3}[sceneId];
   gl.uniform1i(gl.getUniformLocation(program,"mode"),mode);
+  gl.uniform1i(gl.getUniformLocation(program,"ocean"),mode===2 ? 1 : 0);
+  const ray = mode===2 ? coastalSun : inlandSun;
+  gl.uniform3f(gl.getUniformLocation(program,"sunRay"),ray[0],ray[1],ray[2]);
   const phase = gl.getUniformLocation(program,"phase");
   const flutter = gl.getUniformLocation(program,"flutter");
   const offset = gl.getUniformLocation(program,"offset");
