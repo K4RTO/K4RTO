@@ -215,6 +215,7 @@ ${tide}
 ${windField}
 flat out float species;
 uniform float cameraZ;
+uniform float cameraX;
 uniform bool solid;
 uniform float offset;
 uniform float aspect;
@@ -306,7 +307,8 @@ void main() {
   // Instanced roots arrive in camera space; anchor noise and shadows to the terrain.
   track = solid ? p.z+cameraZ : p.z;
   world = vec3(p.xy,d);
-  gl_Position = vec4(p.x * 2.0/aspect, p.y * 2.0 + .44*d, 1.0086*d - 1.0, d);
+  float shift=cameraX*min(1.,d*.125);
+  gl_Position = vec4((p.x-shift) * 2.0/aspect, p.y * 2.0 + .44*d, 1.0086*d - 1.0, d);
 }`;
 
 const fragment = `#version 300 es
@@ -363,7 +365,7 @@ vec3 mistLight(vec3 base,vec3 p,float wind) {
   float reach=min(length(world)*.64,5.2);
   float ds=reach/float(steps);
   float trans=1., scatter=0., shaft=0.;
-  float density=(mode==0 ? .072 : mode==1 ? .037 : .032)*flow;
+  float density=(mode==0 ? .045+.026*smoothstep(7.,23.,world.z) : mode==1 ? .037 : .032)*flow;
   for(int i=0;i<6;i++) {
     if (i>=steps) break;
     vec3 q=p-view*((float(i)+.5)*ds);
@@ -505,10 +507,14 @@ void main() {
       float seam = abs(strata+.15*grain+.14*detail);
       float fissure=(1.-smoothstep(.01,.092,seam))*(1.-smoothstep(18.,46.,d));
       float snow = smoothstep(.37,.84,normal.y-.025*(y+7.)+.32*detail+.17*strata-.14*fissure-.10*normal.x);
+      float driftLine=smoothstep(.18,.72,normal.y+.21*strata-.24*normal.x);
+      snow*=.71+.29*driftLine;
       shade*=1.-.39*fissure;
       surface = mix(vec3(.15,.19,.28)*(.55+shade), vec3(.57,.65,.81)+vec3(.26,.21,.14)*sun+.09*detail,snow);
       surface += .14*strata*(1.-snow)-vec3(.07,.045,.012)*snow*max(0.,-sun);
       surface += vec3(.32,.19,.09)*smoothstep(-9.,-3.,y)*shade;
+      float rim=1.-clamp(dot(normal,-normalize(world)),0.,1.);
+      surface+=vec3(.29,.16,.075)*rim*rim*snow*smoothstep(-.32,.48,sun);
       if (tree.z>0.) surface=vec3(.07,.11,.17)*(.6+light);
       surface=mix(surface,vec3(.78,.75,.85),.65*smoothstep(12.,17.,-y));
     } else if (mode==3 && elevation<0.) {
@@ -524,16 +530,19 @@ void main() {
         vec2 blocker=textureLod(canopy,canopyUV(q,wind),2.).rg;
         cover=max(cover,blocker.r*smoothstep(-.8,.8,(blocker.g-1.)*24.-q.y));
       }
-      float arc=.5+.5*sin(6.*ray.x+3.*ray.y+sin(3.*t)+phase+5.*ripple);
+      float curtain=6.*ray.x+3.*ray.y+sin(3.*t)+phase+5.*ripple;
+      float arc=.5+.5*sin(curtain+.37*sin(4.*phase+ray.x*9.));
       float fresnel=pow(1.-clamp(dot(-normalize(world),n),0.,1.),5.);
       vec3 sky=vec3(.09,.23,.34)+vec3(.054,.39,.26)*pow(arc,4.);
+      sky+=vec3(.066,.081,.21)*arc*arc*(.5+.5*cos(3.*curtain-4.*phase));
       surface=mix(vec3(.025,.085,.145),sky,(.40+.53*fresnel)*(1.-.87*cover))+ripple*.31;
     } else if (mode==2) {
       surface = mix(vec3(.20,.18,.16),vec3(.65,.53,.35),shade);
       surface=mix(surface,vec3(.17,.225,.115)*(.62+shade),smoothstep(-9.4,-8.3,y)*.8);
       if(tree.z>0.) surface=vec3(.26,.365,.17)*light+vec3(.018,.042,.028);
       else {
-        float wet=1.-smoothstep(.11,.67,elevation+.13*detail);
+        float wash=.13*cos(arrival(x,t)-1.1);
+        float wet=1.-smoothstep(.11,.67,elevation+.13*detail-wash);
         float cleft=1.-smoothstep(.01,.09,abs(detail+.27*grain));
         float flash=pow(max(0.,dot(reflect(normalize(world),normal),normalize(sunRay))),19.);
         vec3 rock=vec3(.38,.34,.31)*(.44+.61*shade+.22*grain-.19*cleft);
@@ -573,10 +582,11 @@ void main() {
   else if (tree.z>0.) forest = forest*tint+vec3(.165,.195,.202)*edgeLight;
   forest = mix(forest,vec3(.56,.62,.71),.07*smoothstep(-12.,-5.,y));
   forest=mistLight(forest,point,wind);
-  float valley = smoothstep(6.,15.,-y + 1.6*sin(.22*world.x+y*.4));
+  float roll=sin(.32*x+3.*t-6.*phase+.6*patchNoise);
+  float valley = smoothstep(6.,15.,-y + 1.6*sin(.22*x+y*.4)+1.27*roll);
   float haze = 1.-exp(-.016*max(0.,d-6.));
   vec3 ridge = mix(forest, vec3(.59,.61,.75),haze);
-  ridge = mix(ridge,vec3(.80,.82,.90),valley*(.22+.56*smoothstep(10.,34.,d)));
+  ridge = mix(ridge,vec3(.80,.82,.90),valley*(.10+.68*smoothstep(8.,34.,d)));
   color = vec4(mix(ridge,vec3(.83,.77,.78),smoothstep(78.,114.,d)),1.);
 }`;
 
@@ -649,6 +659,7 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
   const aspect = gl.getUniformLocation(program,"aspect");
   const solid = gl.getUniformLocation(program,"solid");
   const cameraZ = gl.getUniformLocation(program,"cameraZ");
+  const cameraX = gl.getUniformLocation(program,"cameraX");
   const detailRange = gl.getUniformLocation(program,"detailRange");
   const plantRange = gl.getUniformLocation(program,"plantRange");
   const mobile = matchMedia("(pointer: coarse)");
@@ -670,6 +681,8 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
       gl.uniform1i(solid,0);
       const z = travel(ms);
       gl.uniform1f(cameraZ,z);
+      const sway=mode===0 ? .68*Math.sin(z*Math.PI/20)+.25*Math.sin(z*Math.PI/12) : 0;
+      gl.uniform1f(cameraX,sway);
       gl.uniform1f(phase,z*Math.PI*2/PERIOD);
       for (const start of [-z, PERIOD-z]) {
         const first = rows[Math.max(0,Math.floor(-start))];
@@ -679,7 +692,8 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
         gl.drawArrays(gl.TRIANGLES,first,last-first);
       }
       gl.uniform1i(solid,1);
-      trees?.draw(z,ratio,range);
+      // Expand the symmetric culling frustum to cover the lateral camera shift.
+      trees?.draw(z,ratio+.25*Math.abs(sway),range);
     },
     dispose() { material?.dispose(); trees?.dispose(); gl.deleteTexture(firs); gl.deleteTexture(canopy); gl.deleteTexture(noise); gl.deleteBuffer(buffer); gl.deleteProgram(program); },
   };
@@ -696,7 +710,9 @@ export default function MistFlight({sceneId}:{sceneId:Flight}) {
     if (!scene) return;
     let frame = 0, elapsed = 0, last = 0;
     const touch = matchMedia("(pointer: coarse)");
-    let scale = 1, due = 0, monitor = qualityMonitor();
+    const lowCore = (navigator.hardwareConcurrency || 8) <= 2;
+    const ceiling = lowCore ? .85 : 1;
+    let scale = ceiling, due = 0, monitor = qualityMonitor();
     function tick(now: number) {
       if (!scene || !canvas || document.hidden) return;
       frame = requestAnimationFrame(tick);
@@ -705,7 +721,7 @@ export default function MistFlight({sceneId}:{sceneId:Flight}) {
       if (last) {
         const dt = now-last;
         elapsed += dt;
-        const next = monitor(scale,dt);
+        const next = Math.min(ceiling,monitor(scale,dt));
         if (next!==scale) {
           scale = next;
           sizeCanvas();
@@ -723,13 +739,13 @@ export default function MistFlight({sceneId}:{sceneId:Flight}) {
     }
     function sizeCanvas() {
       if (!canvas) return;
-      const limit = touch.matches ? 1100 : 1536;
+      const limit = lowCore ? 960 : touch.matches ? 1100 : 1536;
       const ratio = scale*Math.min(devicePixelRatio, limit/Math.max(innerWidth,innerHeight));
       canvas.width = Math.round(innerWidth*ratio);
       canvas.height = Math.round(innerHeight*ratio);
     }
     function resize() {
-      scale = 1;
+      scale = ceiling;
       sizeCanvas();
       resume();
     }

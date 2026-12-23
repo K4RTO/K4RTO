@@ -48,9 +48,12 @@ vec3 seaLight(vec3 p,float depth,float t,float detail,float grain) {
   float swash=tideHeight(p.x,t,depth)+depth;
   float breaker=smoothstep(.50,.99,crest+.29*detail)*shoal;
   float retreat=1.-smoothstep(.04,1.27,abs(depth-.49+.3*cos(a-1.)));
+  // A broken second edge trails the crest as water drains back over the shelf.
+  float backwash=1.-smoothstep(.03,.24,abs(depth-.78+.42*cos(a-1.6)+.24*chop));
+  float bubbles=smoothstep(.32,.76,lace+.26*ripples+.19*grain);
   float foam=(1.-smoothstep(.02,.43,swash+.22*grain))*.81
              +breaker*(.53+.52*lace)+retreat*smoothstep(.4,.84,lace+.27*detail)*.61;
-  foam=clamp(foam*(.86+.38*chop+.20*grain),0.,1.);
+  foam=clamp(foam*(.86+.38*chop+.20*grain)+.44*backwash*bubbles,0.,1.);
   water=mix(water,vec3(.92,.98,.95),foam);
   return mix(water,vec3(.55,.66,.71),smoothstep(12.,65.,p.z));
 }

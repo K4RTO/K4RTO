@@ -91,10 +91,9 @@ export function Wallpaper() {
   useEffect(() => {
     const motion = matchMedia("(prefers-reduced-motion: reduce), (update: slow)");
     const sync = () => {
-      const reduced = prefs.reduceMotion || !prefs.wallpaperMotion || motion.matches ||
-        (navigator.hardwareConcurrency || 8) <= 2;
+      const reduced = prefs.reduceMotion || !prefs.wallpaperMotion || motion.matches;
       setFlight(landscape && !reduced);
-      setSimple(document.hidden || reduced);
+      setSimple(document.hidden || reduced || (!landscape && (navigator.hardwareConcurrency || 8) <= 2));
     };
     sync();
     motion.addEventListener("change", sync);
@@ -161,6 +160,7 @@ export function Wallpaper() {
       data-time={wallpaper==="mist" ? (hour<5||hour>=21?"night":hour<9?"dawn":hour<17?"day":"dusk") : undefined}
       style={wallpaper==="mist" ? undefined : {background:preset.swatch}}>
       {flight && <Suspense fallback={null}><MistFlight sceneId={wallpaper}/></Suspense>}
+      {flight && <div className="flight-glide" />}
       {(wallpaper==="mist" || wallpaper==="alpine") && <>
         <div className="mist-far" /><div className="mist-mid" /><div className="mist-near" />
       </>}
