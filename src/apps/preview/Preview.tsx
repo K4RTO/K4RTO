@@ -114,6 +114,28 @@ export default function Preview({ windowId }: AppComponentProps) {
   }
 
   const canvas = useRef<HTMLDivElement>(null);
+  // Fit once per document, rotation or width change. Zoom remains manual
+  // while scrolling or opening the software keyboard at the same width.
+  useEffect(() => {
+    const viewport = canvas.current;
+    const doc = pdf.current;
+    if (!viewport || !doc || !numPages) return;
+    let previous = 0;
+    let disposed = false;
+    const observer = new ResizeObserver(() => {
+      const width = viewport.clientWidth;
+      if (!width || previous === width || !viewport.closest("[data-phone]")) return;
+      previous = width;
+      void doc.getPage(currentPage).then(page => {
+        if (disposed || previous !== width) return;
+        const bounds = page.getViewport({scale:1,rotation:rotation || page.rotate});
+        setScale(Math.min(4, Math.max(.25, (width - 40) / bounds.width)));
+      }).catch(() => { /* React-PDF handles page loading errors. */ });
+    });
+    observer.observe(viewport);
+    return () => { disposed = true; observer.disconnect(); };
+  }, [numPages, actualPath, currentPage, rotation]);
+
   function fitWidth() {
     const viewport = canvas.current;
     const page = viewport?.querySelector<HTMLElement>(".preview-main");

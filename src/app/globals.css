@@ -1404,6 +1404,11 @@ html[data-reduce-motion=true] .mobile-home :is(button,a):active {transform:none}
 [data-phone] .word-sheet [contenteditable] {overflow-wrap:anywhere}
 [data-phone] .terminal-tools {padding-block:4px}
 [data-phone] .safari-bar input {min-width:125px}
+[data-phone][data-app=safari] [data-can-tab] > .glass-surface:first-child {background:#283142;height:44px!important}
+[data-phone][data-app=safari] [data-can-tab] > .glass-surface:first-child button {min-height:36px}
+[data-phone] .rich-editor {font-size:16px!important}
+[data-phone] .stage-bar > div button {scroll-snap-align:none}
+[data-phone] .stage-bar > div {scroll-snap-type:none}
 [data-phone] .safari-start {padding:18px!important}
 [data-phone] .finder-glass-app {min-width:0}
 [data-phone] .location-toggle {display:block;text-align:left;padding:10px 16px;background:#323b4d;color:#b6d9ff;font-weight:600}
@@ -1483,7 +1488,12 @@ html[data-reduce-motion=true] .mobile-home :is(button,a):active {transform:none}
   [data-phone] .block-layout {display:contents}
   [data-phone] .block-board {grid-column:2;grid-row:1/-1;width:min(100%,max(144px,50cqh - 12px))!important}
   [data-phone] .block-side > .grid {grid-column:1;grid-row:2;grid-template-columns:repeat(4,1fr)}
-  [data-phone] .block-side > .grid + div {display:none}
+  [data-phone] .block-side > .grid + div {
+    display:block;grid-column:2;grid-row:1;align-self:start;justify-self:end;
+    padding:5px!important;max-width:clamp(40px,8vw,60px);
+  }
+  [data-phone] .block-side > .grid + div .block-preview {width:100%}
+  [data-phone] .block-board {margin-right:clamp(38px,8vw,60px);width:min(calc(100% - 66px),max(144px,50cqh - 12px))!important}
   [data-phone] .block-controls {grid-column:1;grid-row:3}
   [data-phone] .block-controls button {height:40px}
   [data-phone] .block-side > button[data-game-control=hold] {grid-column:1;grid-row:4;width:48%;height:42px}
