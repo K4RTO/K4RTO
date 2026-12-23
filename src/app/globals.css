@@ -1172,22 +1172,33 @@ html[data-reduce-motion=true] :is(.launch-surface,.mission-surface,.launch-surfa
   :is(.launch-surface,.mission-surface,.launch-surface *,.mission-surface *) {transition:none!important}
 }
 .mist-scene { animation:none; background: #cbd2df url(/System/mist.webp) center / cover; }
+.flight-terrain {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  background:linear-gradient(transparent 18%, #d4c4c7 31%);
+  opacity:0;
+  transition:opacity 1.4s ease;
+}
+.flight-terrain[data-ready] {opacity:1}
+[data-theme=dark] .flight-terrain {filter:brightness(.64) saturate(.88)}
 /* Fog banks spread out from a shared vanishing point above the valley.
-   One bank passes below the frame every 24s. Only invisible banks reset. */
+   One bank passes below the frame every 40s. Only invisible banks reset. */
 .mist-far,.mist-mid,.mist-near {
   position:absolute;
   pointer-events:none;
   inset:43% -9% auto;
   height:31%;
   transform-origin:50% 0;
-  animation:mist-flight 72s linear infinite;
+  animation:mist-flight 120s linear infinite;
   background:
     radial-gradient(ellipse 40% 28% at 26% 44%,#eff5ff91,transparent),
     radial-gradient(ellipse 29% 16% at 59% 34%,#e5eeff87,transparent),
     radial-gradient(ellipse 25% 23% at 86% 57%,#dceaff7d,transparent);
 }
 .mist-mid {
-  animation-delay:-24s;
+  animation-delay:-40s;
   transform-origin:57% 0;
   background:
     radial-gradient(ellipse 33% 22% at 70% 50%,#f5f5ff92,transparent),
@@ -1195,7 +1206,7 @@ html[data-reduce-motion=true] :is(.launch-surface,.mission-surface,.launch-surfa
     radial-gradient(ellipse 20% 25% at 14% 56%,#dae6ff72,transparent);
 }
 .mist-near {
-  animation-delay:-48s;
+  animation-delay:-80s;
   transform-origin:43% 0;
   background:
     radial-gradient(ellipse 37% 19% at 35% 47%,#e0eaff87,transparent),

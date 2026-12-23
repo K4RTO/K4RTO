@@ -1,13 +1,17 @@
 "use client";
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { MobileHome } from "./MobileHome";
-import { MenuBar } from "@/components/menubar/MenuBar";
+const loadMobileHome = () => import("./MobileHome");
+const MobileHome = lazy(() => loadMobileHome().then(m => ({default: m.MobileHome})));
+const loadMenuBar = () => import("@/components/menubar/MenuBar");
+const MenuBar = lazy(() => loadMenuBar().then(m => ({default: m.MenuBar})));
 import { Dock } from "@/components/dock/Dock";
 import { Window } from "@/components/window/Window";
 import { Wallpaper } from "@/components/desktop/Wallpaper";
-import { DesktopGrid } from "@/components/desktop/DesktopGrid";
-import { DesktopWidgets } from "@/components/desktop/DesktopWidgets";
+const loadDesktopGrid = () => import("@/components/desktop/DesktopGrid");
+const DesktopGrid = lazy(() => loadDesktopGrid().then(m => ({default: m.DesktopGrid})));
+const loadDesktopWidgets = () => import("@/components/desktop/DesktopWidgets");
+const DesktopWidgets = lazy(() => loadDesktopWidgets().then(m => ({default: m.DesktopWidgets})));
 const Spotlight = lazy(() => import("@/components/menubar/Spotlight").then(m => ({default: m.Spotlight})));
 import {
   WindowManagerProvider,
@@ -43,6 +47,10 @@ function DesktopContent() {
     const media=matchMedia("(max-width: 760px), (max-height: 500px) and (pointer: coarse)");
     const sync=()=>setMobile(media.matches);
     sync();
+    // Warm only the current form factor once the lock screen has mounted.
+    const ready = media.matches ? loadMobileHome() :
+      Promise.all([loadMenuBar(), loadDesktopGrid(), loadDesktopWidgets()]);
+    void ready.catch(() => { /* React.lazy retries on demand. */ });
     media.addEventListener("change",sync);
     return ()=>media.removeEventListener("change",sync);
   },[]);
@@ -256,6 +264,7 @@ function DesktopContent() {
     <div className="relative w-screen h-dvh overflow-hidden"
       data-overlay={locked || launchpadOpen || spotlightOpen || missionControlOpen || showAboutThisMac || powerState !== null || undefined}>
       <Wallpaper />
+      <Suspense fallback={<LoadingSpinner />}>
       {screen !== "initial" && (
         <div inert={locked} className={screen === "locked" ? "invisible" : "contents"}>
           {mobile ? <MobileHome open={launch} search={()=>setSpotlightOpen(true)} inactive={!!focusedWindowId}/> : <>
@@ -376,6 +385,7 @@ function DesktopContent() {
         </div>
       )}
 
+      </Suspense>
       {/* Lock screen — sits above everything until unlocked */}
       {locked && <LoginScreen onOpening={() => setScreen("opening")} onUnlock={unlock} />}
 

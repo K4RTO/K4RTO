@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useSystem } from "@/contexts/SystemContext";
+
+const MistFlight = lazy(() => import("./MistFlight"));
 
 // ── Wallpaper palettes ──────────────────────────────────────────────────
 // Aurora-style wallpaper: a base linear gradient + 4 large soft "light blobs"
@@ -118,13 +120,16 @@ export function Wallpaper() {
     window.addEventListener("os:weather",forecast);
     return ()=>{clearInterval(id);window.removeEventListener("os:weather",forecast);};
   },[]);
+  const [flight, setFlight] = useState(false);
   const [simple, setSimple] = useState(false);
   useEffect(() => {
     const motion = matchMedia("(prefers-reduced-motion: reduce), (update: slow)" +
       (wallpaper === "mist" ? "" : ", (pointer: coarse)"));
     const sync = () => {
-      setSimple(document.hidden || prefs.reduceMotion || motion.matches ||
-        (navigator.hardwareConcurrency || 8) <= (wallpaper === "mist" ? 2 : 4));
+      const reduced = prefs.reduceMotion || motion.matches ||
+        (navigator.hardwareConcurrency || 8) <= (wallpaper === "mist" ? 2 : 4);
+      setFlight(wallpaper === "mist" && !reduced);
+      setSimple(document.hidden || reduced);
     };
     sync();
     motion.addEventListener("change", sync);
@@ -189,6 +194,7 @@ export function Wallpaper() {
     <div className="wp-stage mist-scene absolute inset-0 overflow-hidden" aria-hidden
       data-palette="mist" data-weather={weather} data-simple={simple || undefined}
       data-time={hour<5||hour>=21?"night":hour<9?"dawn":hour<17?"day":"dusk"}>
+      {flight && <Suspense fallback={null}><MistFlight /></Suspense>}
       <div className="mist-far" />
       <div className="mist-mid" />
       <div className="mist-near" />
