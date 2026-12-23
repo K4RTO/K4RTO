@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
+import { createFirs } from "./FlightTrees";
 import { forestAtlas } from "./FlightForest";
 import type { Flight } from "./wallpapers";
 
@@ -70,7 +71,9 @@ function terrain(scene: Flight) {
     for (let i=0; i<stride; i++) heights[j*stride+i]=heightAt(xs[i],j/2,scene);
   }
   const sample = (i:number,j:number) => heights[((j+PERIOD*2)%(PERIOD*2))*stride+i];
-  const points = new Float32Array(PERIOD * ((stride-1)*12 + (168*6+40*5*12)) * 6);
+  const points = new Float32Array(PERIOD * ((stride-1)*12 + (168+40*5)*6) * 6);
+  const roots = new Float32Array(PERIOD*40*5*7);
+  let rootCount = 0;
   const rows = [0];
   // Project each fir onto a periodic 128 x 120 ground strip.
   const shadows = new Uint8Array(1024*1024);
@@ -126,36 +129,64 @@ function terrain(scene: Flight) {
         const r=h*(.25+.13*random()), shade=.52+.48*random();
         const lean=(random()-.5)*r*.44;
         cast(u,v,h);
-        // A tapered fold gives the sunlit side a different parallax from the back.
+        if (near) {
+          roots[rootCount++]=u; roots[rootCount++]=y; roots[rootCount++]=v;
+          roots[rootCount++]=h; roots[rootCount++]=r; roots[rootCount++]=lean; roots[rootCount++]=shade;
+        }
+        // The sign encodes the side, the magnitude carries height for projected LOD.
         function corner(side:number,top:number) {
-          vertex(u+side*r+top*lean,y+top*h,v-(1-Math.abs(side))*r*(.88-.7*top),side,top,shade);
+          vertex(u+side*r+top*lean,y+top*h,v,side*h,top,shade);
         }
-        for (let side=-1; side<1; side+=near ? 1 : 2) {
-          const right=near ? side+1 : 1;
-          corner(side,0); corner(right,0); corner(side,1);
-          corner(side,1); corner(right,0); corner(right,1);
-        }
+        corner(-1,0); corner(1,0); corner(-1,1);
+        corner(-1,1); corner(1,0); corner(1,1);
       }
     }
     rows.push(cursor/6);
   }
-  return { data:points.subarray(0,cursor), rows, shadows };
+  return { data:points.subarray(0,cursor), rows, shadows, roots:roots.subarray(0,rootCount) };
 }
 
 const vertex = `#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 crown;
+layout(location=2) in vec4 root;
+layout(location=3) in vec3 shape;
+uniform float detailRange;
+uniform float cameraZ;
+uniform bool solid;
 uniform float offset;
 uniform float aspect;
 out vec3 tree;
 out vec3 world;
 out float track;
+out float blend;
+out float lighting;
 void main() {
-  float d = position.z + offset;
-  track = position.z;
+  vec3 p = position;
   tree = crown;
-  world = vec3(position.xy,d);
-  gl_Position = vec4(position.x * 2.0/aspect, position.y * 2.0 + .44*d, 1.0086*d - 1.0, d);
+  float depth = p.z+offset;
+  float height = abs(crown.x);
+  lighting = 0.;
+  if (solid) {
+    depth = root.z;
+    height = root.w;
+    float angle = shape.z*133.;
+    mat2 rotation = mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
+    vec2 radial = rotation*position.xz;
+    p = vec3(root.x+shape.x*radial.x+shape.y*position.y,
+             root.y+height*position.y,root.z+shape.x*radial.y);
+    vec2 direction = crown.z<2.5 ? rotation*crown.xy : radial;
+    lighting = .18+.29*position.y+.31*dot(direction,vec2(.86,-.5))+.15*shape.z;
+  } else if (crown.z>0.) {
+    tree.x = sign(crown.x);
+  }
+  float limit = min(detailRange,height*16.);
+  blend = 1.-smoothstep(.67,1.,depth/max(.001,limit));
+  float d = solid ? p.z : depth;
+  // Instanced roots arrive in camera space; anchor noise and shadows to the terrain.
+  track = solid ? p.z+cameraZ : p.z;
+  world = vec3(p.xy,d);
+  gl_Position = vec4(p.x * 2.0/aspect, p.y * 2.0 + .44*d, 1.0086*d - 1.0, d);
 }`;
 
 const fragment = `#version 300 es
@@ -163,6 +194,8 @@ precision highp float;
 in vec3 tree;
 in vec3 world;
 in float track;
+in float blend;
+in float lighting;
 uniform int mode;
 uniform float phase;
 uniform sampler2D landNoise;
@@ -182,7 +215,20 @@ void main() {
   float shadow = texture(canopy,vec2(.5+x/128.,track/120.)).r*(1.-smoothstep(56.,61.,abs(x)));
   float light = .45+.24*sun+.17*patchNoise-.34*shadow;
   bool bark = false;
-  if (tree.z > 0.) {
+  // Complementary coverage avoids a hard silhouette swap or a second blend pass.
+  if (tree.z>0.) {
+    float threshold = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    if ((tree.z>1.5) != (threshold<blend)) discard;
+  }
+  if (tree.z>2.5) {
+    float leaf = textureLod(landNoise,tree.xy*vec2(.036,.069),0.).r;
+    float needle = sin(52.*tree.y-abs(tree.x)*11.+leaf*3.);
+    if (abs(tree.x)>.61+.27*leaf+.14*needle) discard;
+    light=clamp(lighting+.21*leaf+.085*needle-.15*shadow+.08*grain,.08,1.);
+  } else if (tree.z>1.5) {
+    bark = true;
+    light = lighting+.17*grain;
+  } else if (tree.z > 0.) {
     vec2 st = vec2(.5+.47*tree.x,1.-tree.y);
     float slot = min(7.,floor((tree.z-.52)*16.6667));
     vec4 fir = texture(firs,vec2((max(0.,slot)+st.x)/8.,st.y));
@@ -285,7 +331,8 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
     gl.deleteTexture(firs); gl.deleteTexture(canopy); gl.deleteTexture(noise);
     gl.deleteBuffer(buffer); gl.deleteProgram(program); return;
   }
-  const {data,rows,shadows} = terrain(sceneId);
+  const {data,rows,shadows,roots} = terrain(sceneId);
+  const trees = createFirs(gl,roots);
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D,firs);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
@@ -312,12 +359,24 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
   const phase = gl.getUniformLocation(program,"phase");
   const offset = gl.getUniformLocation(program,"offset");
   const aspect = gl.getUniformLocation(program,"aspect");
+  const solid = gl.getUniformLocation(program,"solid");
+  const cameraZ = gl.getUniformLocation(program,"cameraZ");
+  const detailRange = gl.getUniformLocation(program,"detailRange");
+  const mobile = matchMedia("(pointer: coarse)");
   return {
-    draw(ms: number) {
+    draw(ms: number, scale:number) {
       gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.uniform1f(aspect,Math.min(1.8,gl.drawingBufferWidth/gl.drawingBufferHeight));
+      const ratio = Math.min(1.8,gl.drawingBufferWidth/gl.drawingBufferHeight);
+      // Narrow views see fewer trees, but the alpine valley floor sits farther below.
+      const narrow = Math.max(0,Math.min(1,(1.2-ratio)/.7));
+      const reach = (mobile.matches ? 14 : 17)+(mode===1 ? 3 : 0);
+      const range = trees ? Math.min(21,reach+5*narrow)*scale : 0;
+      gl.uniform1f(aspect,ratio);
+      gl.uniform1f(detailRange,range);
+      gl.uniform1i(solid,0);
       const z = travel(ms);
+      gl.uniform1f(cameraZ,z);
       gl.uniform1f(phase,z*Math.PI*2/PERIOD);
       for (const start of [-z, PERIOD-z]) {
         const first = rows[Math.max(0,Math.floor(-start))];
@@ -326,8 +385,10 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
         gl.uniform1f(offset,start);
         gl.drawArrays(gl.TRIANGLES,first,last-first);
       }
+      gl.uniform1i(solid,1);
+      trees?.draw(z,ratio,range);
     },
-    dispose() { gl.deleteTexture(firs); gl.deleteTexture(canopy); gl.deleteTexture(noise); gl.deleteBuffer(buffer); gl.deleteProgram(program); },
+    dispose() { trees?.dispose(); gl.deleteTexture(firs); gl.deleteTexture(canopy); gl.deleteTexture(noise); gl.deleteBuffer(buffer); gl.deleteProgram(program); },
   };
 }
 
@@ -358,7 +419,7 @@ export default function MistFlight({sceneId}:{sceneId:Flight}) {
         }
       }
       last = now;
-      scene.draw(elapsed);
+      scene.draw(elapsed,scale);
       if (!canvas.dataset.ready) canvas.dataset.ready = "true";
     }
     function resume() {
