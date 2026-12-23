@@ -29,7 +29,8 @@ export function understory(x:number,z:number,moisture:number,water:boolean,snow:
       const a=angle+j*Math.PI/2;
       const dx=h*.81*Math.cos(a), dz=Math.min(.21,h*.7)*Math.sin(a);
       function corner(side:number,top:number) {
-        vertex(u+dx*side,y-.055+h*top,v+dz*side,side,top,kind);
+        // Signed height lets both triangles fold back to the same root.
+        vertex(u+dx*side,y-.055+h*top,v+dz*side,side*h,top,kind);
       }
       corner(-1,0); corner(1,0); corner(-1,1);
       corner(-1,1); corner(1,0); corner(1,1);

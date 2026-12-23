@@ -142,7 +142,17 @@ function terrain(scene: Flight) {
     // Bias by 16 so all ground values stay below the positive crown range.
     vertex(xs[i],water ? Math.max(-10,h) : h,j/2,dx,dz,water ? h+10-16 : 0);
   }
-  const floorAt = (x:number,z:number) => heightAt(x,z,scene);
+  // Interpolate the same pair of triangles used by ground(), including at z=120.
+  function surfaceAt(u:number,v:number,k:number) {
+    const j=Math.floor(v*2);
+    const a=(u-xs[k])/(xs[k+1]-xs[k]), b=v*2-j;
+    const right=sample(k+1,j), top=sample(k,j+1);
+    return a+b<=1 ? (1-a-b)*sample(k,j)+a*right+b*top
+      : (a+b-1)*sample(k+1,j+1)+(1-b)*right+(1-a)*top;
+  }
+  const center=xs.indexOf(0);
+  const floorAt = (x:number,z:number) => Math.abs(x)<20
+    ? surfaceAt(x,z,center+Math.floor(2*x)) : heightAt(x,z,scene);
   for (let z=0; z<PERIOD; z++) {
     for (let j=z*2; j<z*2+2; j++) {
       for (let i=0; i<stride-1; i++) {
@@ -179,12 +189,7 @@ function terrain(scene: Flight) {
           slope=Math.hypot(slope,heightAt(u,v+.4,scene)-heightAt(u,v-.4,scene));
           const grove=.5+.5*Math.sin(.85*u+5*t+1.7*moisture);
           if (slope>.77 || y>-7.8+grove || random()>(.10+.58*grove*grove)*(1-slope)) continue;
-          // Match the diagonal shared by the two ground triangles above.
-          const k=cell+(u>=xs[cell+1] ? 1 : 0), j=Math.floor(v*2);
-          const a=(u-xs[k])/(xs[k+1]-xs[k]), b=v*2-j;
-          const right=sample(k+1,j), top=sample(k,j+1);
-          y=(a+b<=1 ? (1-a-b)*sample(k,j)+a*right+b*top
-            : (a+b-1)*sample(k+1,j+1)+(1-b)*right+(1-a)*top)-.05;
+          y=surfaceAt(u,v,cell+(u>=xs[cell+1] ? 1 : 0))-.05;
         } else if (slope>.56+random()*.95) continue;
         const h=(.64+random()*1.05)*(.71+.53*moisture)*(alpine ? .67-.19*slope : 1);
         const r=h*(.25+.13*random()), shade=treeTint(moisture,slope,y,random());
@@ -301,6 +306,7 @@ void main() {
     float lift=tideHeight(p.x,p.z*.05235987756,depthBelow);
     p.y=max(-10.-depthBelow,-10.+lift);
   } else if (crown.z>3.5) {
+    tree.x=sign(crown.x);
     float limit = plantRange*(crown.z>5.5 ? 1. : .81);
     lighting = 1.-smoothstep(.68*limit,limit,depth);
     if (lighting>0. && crown.y>0.) {
@@ -310,8 +316,7 @@ void main() {
       p.x += bend;
       p.y -= abs(bend)*.29;
     }
-    // Lower the tips during the distance fade.
-    p.y -= (1.-lighting)*crown.y*.10;
+    p.y -= (1.-lighting)*crown.y*height;
   } else if (crown.z>0.) {
     tree.x = sign(crown.x);
     if (crown.y>0. && depth<56.) {
@@ -407,7 +412,7 @@ vec3 mistLight(vec3 base,vec3 p,float wind) {
 
 vec3 litBark(vec3 p, float shade, vec3 fallback) {
   if (barkMix<=0.) return fallback;
-  vec2 st=vec2((p.x+p.z)*2.,p.y*1.36);
+  vec2 st=vec2((p.x+p.z)*2.+.023*sin(4.*p.y+p.x),p.y*.97);
   vec3 albedo=texture(barkColor,st).rgb;
   vec3 bump=texture(barkNormal,st).xyz*2.-1.;
   vec3 axis=normalize(vec3(woodAxis.x,.001,woodAxis.y));
@@ -415,7 +420,7 @@ vec3 litBark(vec3 p, float shade, vec3 fallback) {
   vec3 n=normalize(axis*max(.3,bump.z)+.7*(tangent*bump.x+vec3(0.,bump.y,0.)));
   vec3 l=normalize(sunRay),v=normalize(-world),h=normalize(l+v);
   float nl=max(dot(n,l),0.), nv=max(dot(n,v),.01);
-  float nh=max(dot(n,h),0.), rough=.81;
+  float nh=max(dot(n,h),0.), rough=clamp(.91-.35*albedo.g,.65,.9);
   float a2=rough*rough*rough*rough;
   float denom=1.+nh*nh*(a2-1.);
   float D=a2/(3.14159*denom*denom);
@@ -423,7 +428,8 @@ vec3 litBark(vec3 p, float shade, vec3 fallback) {
   float F=.04+.96*pow(clamp(1.-dot(v,h),0.,1.),5.);
   float spec=D*F/(4.*mix(nv,1.,k)*mix(nl,1.,k));
   float direct=mode==3 ? 0. : nl*(1.-shade);
-  vec3 linear=albedo*albedo*(.20+.76*direct)+spec*direct;
+  float furrow=1.-smoothstep(.14,.32,albedo.g+.08*bump.x);
+  vec3 linear=albedo*albedo*(.20+.76*direct)*(1.-.24*furrow)+spec*direct;
   return mix(fallback,sqrt(max(vec3(0.),linear)),barkMix);
 }
 ${tide}
@@ -459,10 +465,11 @@ void main() {
     if ((tree.z>1.5) != (threshold<blend)) discard;
   }
   if (plant) {
-    float h=tree.y, side=abs(tree.x);
-    float fleck=textureLod(landNoise,tree.xy*.054,0.).r;
+    float h=tree.y, side=abs(tree.x)/max(.01,sqrt(lighting));
+    float fleck=textureLod(landNoise,tree.xy*.027,1.-lighting).r;
     if (tree.z>5.5) {
-      if (length(vec2(side,(h-.39)*1.52))>.63+.36*fleck) discard;
+      float lobes=.064*cos(11.*tree.x+3.*h)+.04*sin(16.*h);
+      if (length(vec2(side,(h-.34)*1.48))>.71+.19*fleck+lobes) discard;
     } else if (tree.z>4.5) {
       float frond=abs(fract(7.*h-2.4*side)-.5);
       if (side>.08+.76*sin(3.14*h) || (side>.06 && frond>.27+.13*fleck)) discard;
@@ -470,16 +477,19 @@ void main() {
       float blade=abs(fract(6.*tree.x/(.52+.48*h)+h*h)-.5);
       if (blade>.39*(1.-h)+.07 || side>.32+.68*h) discard;
     }
-    if (lighting<=fract(dot(gl_FragCoord.xy,vec2(.754877,.56984)))) discard;
-    light=.17+.49*h+.32*fleck-.28*shadow;
+    light=.13+.53*h+.24*fleck-.22*shadow+.09*tree.x;
+    snowLoad=smoothstep(.16,.79,h+.25*fleck);
   } else if (tree.z>2.5) {
-    float leaf = textureLod(landNoise,tree.xy*vec2(.036,.069),0.).r;
+    float leaf = textureLod(landNoise,tree.xy*vec2(.036,.069),smoothstep(7.,18.,d)).r;
     float needle = sin(52.*tree.y-abs(tree.x)*11.+leaf*3.);
     float edge=.57+.32*leaf+.17*needle;
     if (abs(tree.x)>edge) discard;
     float forwardLight=pow(max(0.,dot(normalize(world),normalize(sunRay))),2.);
     edgeLight = smoothstep(.15,.85,tree.y)*(.38+.62*leaf)*smoothstep(.08,.65,lighting);
-    if (mode!=3) edgeLight=(edgeLight+forwardLight*.45*leaf)*(1.-.78*shadow);
+    if (mode!=3) {
+      float tips=smoothstep(.21,.94,abs(tree.x))*(.55+.45*leaf);
+      edgeLight=(edgeLight+forwardLight*(.26*leaf+.38*tips))*(1.-.78*shadow);
+    }
     light=clamp(lighting+.21*leaf+.085*needle-.15*shadow+.08*grain,.08,1.);
     snowLoad=.18+.43*leaf+.24*needle;
   } else if (tree.z>1.5) {
@@ -535,6 +545,15 @@ void main() {
       surface += vec3(.32,.19,.09)*smoothstep(-9.,-3.,y)*shade;
       float rim=1.-clamp(dot(normal,-normalize(world)),0.,1.);
       surface+=vec3(.29,.16,.075)*rim*rim*snow*smoothstep(-.32,.48,sun);
+      if (tree.z<=0. && d<36.) {
+        // Wind combs snow across the slope while exposed stone follows the bedding.
+        float relief=1.-smoothstep(12.,36.,d);
+        float drift=sin(4.1*x+39.*t+2.3*y+3.2*patchNoise);
+        float ledge=smoothstep(.56,.93,cos(8.*y+2.*x+6.*t+3.*strata));
+        float glint=pow(max(0.,dot(reflect(normalize(world),normal),normalize(sunRay))),12.);
+        surface+=relief*mix(vec3(.085,.075,.071)*(ledge-.52-fissure),
+          vec3(.026,.025,.022)*drift*(.52+shade)+vec3(.16,.13,.105)*glint,snow);
+      }
       if (tree.z>0.) {
         float frost=smoothstep(.28,.84,snowLoad+.19*detail+.13*light);
         vec3 needles=vec3(.095,.155,.205)*(.64+light);
@@ -568,9 +587,11 @@ void main() {
       else {
         float wash=.13*cos(arrival(x,t)-1.1);
         float wet=1.-smoothstep(.11,.67,elevation+.13*detail-wash);
-        float cleft=1.-smoothstep(.01,.09,abs(detail+.27*grain));
-        float flash=pow(max(0.,dot(reflect(normalize(world),normal),normalize(sunRay))),19.);
-        vec3 rock=vec3(.38,.34,.31)*(.44+.61*shade+.22*grain-.19*cleft);
+        float strata=sin(6.4*y+1.7*x+5.*t+2.3*patchNoise);
+        float cleft=1.-smoothstep(.01,.09,abs(detail+.27*grain+.14*strata));
+        vec3 face=normalize(normal+vec3(.16*detail,.075*strata,.09*grain));
+        float flash=pow(max(0.,dot(reflect(normalize(world),face),normalize(sunRay))),mix(10.,32.,wet));
+        vec3 rock=vec3(.38,.34,.31)*(.44+.61*shade+.17*grain-.22*cleft+.066*strata);
         rock=rock*(1.-wet*.48)+wet*vec3(.63,.68,.72)*(.08+.62*flash);
         surface=mix(rock,surface,smoothstep(.46,1.72,elevation+.25*detail));
       }
@@ -592,8 +613,12 @@ void main() {
     float alpha = 1.-smoothstep(30.,76.,d);
     if (mode==1) {
       float bank=d+3.*sin(.24*x+3.*t)+2.*sin(.45*x-4.*t);
-      surface=mix(surface,vec3(.73,.69,.79),.65*smoothstep(19.,55.,bank));
-      alpha=1.-smoothstep(36.,69.,bank);
+      // Extinguish the terrain detail before fading the fog into the sky plate.
+      // Use the same low-frequency cloud colour across tree and ground fragments.
+      float roll=.5+.5*sin(.23*x+4.*t+.7*sin(.52*x-3.*t));
+      vec3 cloud=mix(vec3(.61,.61,.74),vec3(.84,.75,.80),roll);
+      surface=mix(surface,cloud,smoothstep(19.,36.,bank));
+      alpha=1.-smoothstep(36.,54.,bank);
     }
     if (mode==3) {
       // Keep near ridges opaque. World-space folds vary the extinction distance.

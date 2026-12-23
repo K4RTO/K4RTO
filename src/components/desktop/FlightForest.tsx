@@ -33,7 +33,7 @@ export function forestAtlas() {
         const length = sign*(3+width*Math.pow(y/base,pine ? .36 : fir ? .72 : .96))*(.43+.62*random());
         const drop = Math.abs(length)*((pine ? -.28 : fir ? .47 : .12)+.37*random());
         const start = y+random()*6;
-        const light=Math.round(45+random()*87+sign*23+(1-y/base)*38);
+        const light=Math.round(38+random()*67+sign*19+(1-y/base)*52);
         const snow=Math.round(255*Math.min(1,.12+.54*(1-y/base)+.4*Math.abs(length)/width));
         ctx.strokeStyle = `rgb(0,${light},${snow})`;
         ctx.lineWidth = 1.2+random()*2;
@@ -45,6 +45,13 @@ export function forestAtlas() {
           ctx.moveTo(x,h);
           ctx.lineTo(x+length*(.05+.18*random()),h+(random()-.32)*(5+drop*.56));
         }
+        ctx.stroke();
+        // Catch light along the upper edge of the last third of each bough.
+        ctx.strokeStyle = `rgb(0,${light+54},${snow})`;
+        ctx.lineWidth = .9;
+        ctx.beginPath();
+        ctx.moveTo(center+length*.64,start+drop*.64-.8);
+        ctx.lineTo(center+length,start+drop-.5);
         ctx.stroke();
       }
     }
