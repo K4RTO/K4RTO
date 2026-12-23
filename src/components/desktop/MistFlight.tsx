@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
+import { forestAtlas } from "./FlightForest";
 import type { Flight } from "./wallpapers";
 
 const PERIOD = 120;
@@ -29,8 +30,32 @@ function heightAt(x: number, z: number, scene: Flight) {
     + .44 * Math.sin(.57*x - 9*t) + .19 * Math.cos(1.25*x + 19*t);
 }
 
-function quality(scale:number, slowFrames:number) {
-  return slowFrames>=12 ? Math.max(.7,scale-.15) : scale;
+function quality(scale:number, slow:number, stable:number) {
+  if (slow>=12) return Math.max(.7,scale-.15);
+  return stable>=3 ? Math.min(1,scale+.15) : scale;
+}
+
+function qualityMonitor() {
+  let samples = 0, slow = 0, stable = 0, fastest = 1000/60;
+  return (scale:number, dt:number) => {
+    if (dt>=200) return scale;
+    if (dt>=8) fastest = Math.min(fastest,dt);
+    if (dt>fastest*1.65) slow++;
+    if (++samples<90) return scale;
+    stable = slow<=2 ? stable+1 : 0;
+    const next = quality(scale,slow,stable);
+    if (next!==scale) stable = 0;
+    // Refresh rate can change when moving between displays or entering low power mode.
+    fastest = 1000/60;
+    samples = slow = 0;
+    return next;
+  };
+}
+
+// Accumulate deadlines on displays faster than 120 Hz, without catch-up bursts.
+function nextDraw(now:number, due:number) {
+  const interval = 1000/120;
+  return now-due>=interval ? now+interval : due+interval;
 }
 
 function terrain(scene: Flight) {
@@ -45,8 +70,24 @@ function terrain(scene: Flight) {
     for (let i=0; i<stride; i++) heights[j*stride+i]=heightAt(xs[i],j/2,scene);
   }
   const sample = (i:number,j:number) => heights[((j+PERIOD*2)%(PERIOD*2))*stride+i];
-  const points = new Float32Array(PERIOD * ((stride-1)*12 + (208+40*3)*6) * 6);
+  const points = new Float32Array(PERIOD * ((stride-1)*12 + (168*6+40*5*12)) * 6);
   const rows = [0];
+  // Project each fir onto a periodic 128 x 120 ground strip.
+  const shadows = new Uint8Array(1024*1024);
+  function cast(x:number,z:number,h:number) {
+    if (Math.abs(x)>61) return;
+    const steps = Math.ceil(9*h);
+    for (let k=0; k<steps; k++) {
+      const u = k/steps, r = 1+2.6*h*(1-u);
+      const cx = Math.round(512+8*x-k), cz = Math.round(z*1024/PERIOD+k*.55);
+      for (let j=-Math.floor(r); j<=r; j++) {
+        for (let i=-Math.floor(r); i<=r; i++) {
+          const index = ((cz+j)&1023)*1024+cx+i;
+          shadows[index] = Math.max(shadows[index],(1-(i*i+j*j)/(r*r))*230);
+        }
+      }
+    }
+  }
   let cursor = 0;
   function vertex(x:number,y:number,z:number,u:number,v:number,shade:number) {
     points[cursor++]=x; points[cursor++]=y; points[cursor++]=z;
@@ -72,28 +113,33 @@ function terrain(scene: Flight) {
     }
     for (let x=-104; x<104; x++) {
       const near = x>=-20 && x<20;
-      const grove = .64+.21*Math.sin(.86*x+z*Math.PI/6)+.15*Math.cos(.41*x-z*Math.PI/10);
-      const count = near ? 4 : 1;
+      const t = z*Math.PI*2/PERIOD;
+      const moisture = .52+.26*Math.sin(.39*x+3*t+Math.sin(7*t))+.22*Math.cos(.68*x-6*t);
+      const count = near ? 5 : 1;
       for (let i=0; i<count; i++) {
-        if (random()>grove) continue;
-        const u=x+random(), v=z+random(), y=heightAt(u,v,scene)-.18;
-        if ((water && y < -9.85) || (scene==="alpine" && (y>-7 || random()<.7))) continue;
-        const h=(.72+random()*.96)*(.72+.39*grove), r=h*(.21+.14*random()), shade=.52+.48*random();
-        const tip=u+(random()-.5)*r*.52;
-        // Fold the two sides towards the camera to give crowns depth in motion.
-        vertex(u-r,y,v,-1,0,shade);
-        if (near) {
-          vertex(u,y,v-r*.75,0,0,shade);
-          vertex(tip,y+h,v,0,1,shade);
-          vertex(u,y,v-r*.75,0,0,shade);
+        if (random()>.14+moisture) continue;
+        const u=x+random(), v=z+random(), y=heightAt(u,v,scene)-.09;
+        if ((water && y < -9.85) || (scene==="alpine" && (y>-7 || random()<.65))) continue;
+        const slope = Math.abs(heightAt(u+.4,v,scene)-heightAt(u-.4,v,scene));
+        if (slope>.56+random()*.95) continue;
+        const h=(.64+random()*1.05)*(.71+.53*moisture);
+        const r=h*(.25+.13*random()), shade=.52+.48*random();
+        const lean=(random()-.5)*r*.44;
+        cast(u,v,h);
+        // A tapered fold gives the sunlit side a different parallax from the back.
+        function corner(side:number,top:number) {
+          vertex(u+side*r+top*lean,y+top*h,v-(1-Math.abs(side))*r*(.88-.7*top),side,top,shade);
         }
-        vertex(u+r,y,v,1,0,shade);
-        vertex(tip,y+h,v,0,1,shade);
+        for (let side=-1; side<1; side+=near ? 1 : 2) {
+          const right=near ? side+1 : 1;
+          corner(side,0); corner(right,0); corner(side,1);
+          corner(side,1); corner(right,0); corner(right,1);
+        }
       }
     }
     rows.push(cursor/6);
   }
-  return { data:points.subarray(0,cursor), rows };
+  return { data:points.subarray(0,cursor), rows, shadows };
 }
 
 const vertex = `#version 300 es
@@ -120,6 +166,8 @@ in float track;
 uniform int mode;
 uniform float phase;
 uniform sampler2D landNoise;
+uniform sampler2D firs;
+uniform sampler2D canopy;
 out vec4 color;
 void main() {
   float d = world.z;
@@ -131,17 +179,17 @@ void main() {
   float patchNoise = texture(landNoise,uv).r-.5;
   vec3 normal = normalize(vec3(tree.x,1.,tree.y));
   float sun = dot(normal,vec3(.68,.64,-.36));
-  float grove = .64+.21*sin(.86*x+10.*t)+.15*cos(.41*x-6.*t);
-  float shadow = smoothstep(.26,.94,grove+.36*patchNoise);
-  float light = .42+.24*sun+.17*patchNoise-.19*shadow;
+  float shadow = texture(canopy,vec2(.5+x/128.,track/120.)).r*(1.-smoothstep(56.,61.,abs(x)));
+  float light = .45+.24*sun+.17*patchNoise-.34*shadow;
+  bool bark = false;
   if (tree.z > 0.) {
-    float h = tree.y;
-    float side = tree.x/max(.001,1.-h);
-    float tier = fract(h*(6.+tree.z*5.)+.31*abs(side)+tree.z*19.+grain*.28);
-    float branch = smoothstep(.03,.32,tier)*(1.-smoothstep(.33,1.,tier));
-    float edge = .56+.32*branch+.30*grain+.11*sin(h*79.+tree.z*65.+sign(side)*1.7);
-    if (abs(side)>edge) discard;
-    light = .04+.35*h+.19*side+.13*branch+.24*grain+.25*tree.z;
+    vec2 st = vec2(.5+.47*tree.x,1.-tree.y);
+    float slot = min(7.,floor((tree.z-.52)*16.6667));
+    vec4 fir = texture(firs,vec2((max(0.,slot)+st.x)/8.,st.y));
+    if (fir.a < mix(.44,.21,smoothstep(10.,56.,d))) discard;
+    bark = fir.r>.55;
+    light = .05+.21*tree.y+.13*tree.x+.63*fir.g+.10*grain+.19*(tree.z-.7);
+    if (bark) light=.22+.13*tree.x;
   }
   if (mode != 0) {
     float detail = patchNoise+.55*(texture(landNoise,uv*4.).r-.5)+.28*grain;
@@ -149,8 +197,10 @@ void main() {
     float elevation = tree.z+16.;
     vec3 surface;
     if (mode == 1) {
-      float snow = smoothstep(.37,.84,normal.y-.025*(y+7.)+.32*detail);
+      float strata = texture(landNoise,vec2((x+.3*y)*.032,track/120.+y*.004)).r-.5;
+      float snow = smoothstep(.37,.84,normal.y-.025*(y+7.)+.32*detail+.17*strata);
       surface = mix(vec3(.15,.19,.28)*(.55+shade), vec3(.57,.65,.81)+vec3(.26,.21,.14)*sun+.09*detail,snow);
+      surface += .14*strata*(1.-snow)-vec3(.07,.045,.012)*snow*max(0.,-sun);
       surface += vec3(.32,.19,.09)*smoothstep(-9.,-3.,y)*shade;
       if (tree.z>0.) surface=vec3(.07,.11,.17)*(.6+light);
       surface=mix(surface,vec3(.78,.75,.85),.65*smoothstep(12.,17.,-y));
@@ -167,7 +217,10 @@ void main() {
         float breaker = sin(8.*wash+phase*22.+2.*sin(15.*t));
         float foam = (1.-smoothstep(.02,.44,wash))+.55*shore*smoothstep(.68,1.2,breaker+detail);
         vec3 sea = mix(vec3(.035,.155,.22),vec3(.105,.45,.45),shore);
-        sea += ripple+.027*crest+.15*smoothstep(.72,1.18,crest+ripple*5.);
+        float glint = texture(landNoise,uv*vec2(4.,31.)-drift*2.).r;
+        sea += ripple+.021*crest+.30*smoothstep(.8,1.1,glint+.21*crest+ripple);
+        sea += shore*vec3(.02,.09,.065)*(.5+detail);
+        foam += .32*shore*smoothstep(.52,.96,glint+.26*breaker+.23*detail);
         surface = mix(sea,vec3(.57,.67,.69),smoothstep(9.,68.,d));
         surface = mix(surface,vec3(.87,.91,.88),clamp(foam*(.72+.6*detail),0.,1.));
       } else {
@@ -177,12 +230,13 @@ void main() {
     } else if (mode==2) {
       surface = mix(vec3(.20,.18,.16),vec3(.65,.53,.35),shade);
       surface=mix(surface,vec3(.17,.225,.115)*(.62+shade),smoothstep(-9.4,-8.3,y)*.8);
-      if(tree.z>0.) surface=vec3(.28,.34,.12)*light;
+      if(tree.z>0.) surface=vec3(.26,.365,.17)*light+vec3(.018,.042,.028);
     } else {
       surface = vec3(.41,.59,.79)*shade;
       if (tree.z>0.) surface=vec3(.03,.09,.16)+vec3(.24,.34,.47)*smoothstep(.48,.72,light);
     }
-    if (tree.z<=0. && (mode==1 || y>-9.99)) surface *= 1.-.27*shadow*(1.-smoothstep(-8.8,-7.,y));
+    if (bark) surface = vec3(.115,.084,.062)*(.65+light);
+    if (tree.z<=0. && elevation>=0.) surface *= 1.-.48*shadow;
     vec3 air = mode==1 ? vec3(.74,.71,.81) : mode==2 ? vec3(.72,.73,.72) : vec3(.15,.33,.49);
     surface=mix(surface,air,.54*smoothstep(10.,72.,d));
     float alpha = 1.-smoothstep(30.,76.,d);
@@ -190,6 +244,7 @@ void main() {
     return;
   }
   vec3 forest = mix(vec3(.044,.091,.16), vec3(.24,.335,.44),light);
+  if (bark) forest = vec3(.09,.086,.098);
   float valley = smoothstep(6.,15.,-y + 1.6*sin(.22*world.x+y*.4));
   float haze = 1.-exp(-.016*max(0.,d-6.));
   vec3 ridge = mix(forest, vec3(.59,.61,.75),haze);
@@ -225,7 +280,23 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
   gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,size,size,0,gl.RED,gl.UNSIGNED_BYTE,pixels);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-  const {data,rows} = terrain(sceneId);
+  const atlas = forestAtlas(), firs = gl.createTexture(), canopy = gl.createTexture();
+  if (!atlas || !firs || !canopy) {
+    gl.deleteTexture(firs); gl.deleteTexture(canopy); gl.deleteTexture(noise);
+    gl.deleteBuffer(buffer); gl.deleteProgram(program); return;
+  }
+  const {data,rows,shadows} = terrain(sceneId);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D,firs);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D,canopy);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1024,1024,0,gl.RED,gl.UNSIGNED_BYTE,shadows);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.activeTexture(gl.TEXTURE0);
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
   for (const index of [0,1]) {
@@ -233,6 +304,8 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
     gl.vertexAttribPointer(index,3,gl.FLOAT,false,24,index*12);
   }
   gl.useProgram(program);
+  gl.uniform1i(gl.getUniformLocation(program,"firs"),1);
+  gl.uniform1i(gl.getUniformLocation(program,"canopy"),2);
   gl.enable(gl.DEPTH_TEST);
   const mode = {mist:0,alpine:1,coast:2,aurora:3}[sceneId];
   gl.uniform1i(gl.getUniformLocation(program,"mode"),mode);
@@ -254,7 +327,7 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
         gl.drawArrays(gl.TRIANGLES,first,last-first);
       }
     },
-    dispose() { gl.deleteTexture(noise); gl.deleteBuffer(buffer); gl.deleteProgram(program); },
+    dispose() { gl.deleteTexture(firs); gl.deleteTexture(canopy); gl.deleteTexture(noise); gl.deleteBuffer(buffer); gl.deleteProgram(program); },
   };
 }
 
@@ -269,24 +342,19 @@ export default function MistFlight({sceneId}:{sceneId:Flight}) {
     if (!scene) return;
     let frame = 0, elapsed = 0, last = 0;
     const touch = matchMedia("(pointer: coarse)");
-    let scale = 1, samples = 0, slow = 0;
+    let scale = 1, due = 0, monitor = qualityMonitor();
     function tick(now: number) {
       if (!scene || !canvas || document.hidden) return;
       frame = requestAnimationFrame(tick);
-      if (last && now-last < 32) return;
+      if (now+.35<due) return;
+      due = nextDraw(now,due);
       if (last) {
         const dt = now-last;
         elapsed += dt;
-        if (touch.matches && scale>.7 && dt<200) {
-          if (dt>46) slow++;
-          if (++samples===60) {
-            const next = quality(scale,slow);
-            samples = slow = 0;
-            if (next!==scale) {
-              scale = next;
-              sizeCanvas();
-            }
-          }
+        const next = monitor(scale,dt);
+        if (next!==scale) {
+          scale = next;
+          sizeCanvas();
         }
       }
       last = now;
@@ -295,7 +363,8 @@ export default function MistFlight({sceneId}:{sceneId:Flight}) {
     }
     function resume() {
       cancelAnimationFrame(frame);
-      last = 0;
+      last = due = 0;
+      monitor = qualityMonitor();
       if (!document.hidden) frame = requestAnimationFrame(tick);
     }
     function sizeCanvas() {
@@ -307,7 +376,6 @@ export default function MistFlight({sceneId}:{sceneId:Flight}) {
     }
     function resize() {
       scale = 1;
-      samples = slow = 0;
       sizeCanvas();
       resume();
     }

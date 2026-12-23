@@ -1,0 +1,51 @@
+"use client";
+
+// Eight evergreen silhouettes, generated once on the first flight.
+// Red marks bark, green carries light on the needles, alpha preserves gaps.
+let atlas: HTMLCanvasElement | undefined;
+export function forestAtlas() {
+  if (atlas) return atlas;
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  let state = 83;
+  const random = () => (state = (Math.imul(state,1664525)+1013904223)>>>0)/4294967296;
+  ctx.lineCap = "round";
+  for (let n=0; n<8; n++) {
+    const center = n*128+64;
+    const base = 182+random()*42;
+    const width = 36+random()*17;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(center-61,2,122,254);
+    ctx.clip();
+    ctx.fillStyle = "#ff2300";
+    ctx.beginPath();
+    ctx.moveTo(center-3,256);
+    ctx.lineTo(center+.5,6);
+    ctx.lineTo(center+3,256);
+    ctx.fill();
+    for (let y=base; y>5; y-=2+random()*4) {
+      for (const sign of [-1,1]) {
+        const length = sign*(3+width*Math.pow(y/base,.8))*(.43+.62*random());
+        const drop = Math.abs(length)*(.18+.45*random());
+        const start = y+random()*6;
+        ctx.strokeStyle = "rgb(0,"+Math.round(45+random()*87+sign*23+(1-y/base)*38)+",0)";
+        ctx.lineWidth = 1.2+random()*2;
+        ctx.beginPath();
+        ctx.moveTo(center,start);
+        ctx.lineTo(center+length,start+drop);
+        for (let i=0; i<16; i++) {
+          const u = random(), x = center+u*length, h = start+u*drop;
+          ctx.moveTo(x,h);
+          ctx.lineTo(x+length*(.05+.18*random()),h+(random()-.32)*(5+drop*.56));
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  return atlas = canvas;
+}
