@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 
 import { treeTint, understory } from "./FlightUnderstory";
+import { loadBark } from "./FlightLighting";
 import { createFirs } from "./FlightTrees";
 import { forestAtlas } from "./FlightForest";
 import type { Flight } from "./wallpapers";
@@ -60,6 +61,32 @@ function nextDraw(now:number, due:number) {
   return now-due>=interval ? now+interval : due+interval;
 }
 
+function fogSteps(touch:boolean, scale:number) {
+  return touch ? (scale<1 ? 2 : 3) : (scale<1 ? 4 : 6);
+}
+
+// Project branch tiers onto y=0 parallel to the shader's sunlight.
+// R stores optical coverage, G the highest blocker along that ray.
+function castCrown(map:Uint8Array,x:number,y:number,z:number,h:number,width:number) {
+  if (Math.abs(x)>44) return;
+  const steps = Math.ceil(9*h);
+  for (let k=0;k<steps;k++) {
+    const t=k/steps, level=y+h*(.2+.8*t);
+    const cx=Math.round(512+8*(x-.82*level)), cz=Math.round((z-.56*level)*1024/PERIOD);
+    const r=1+width*7*(1-t)*(.78+.22*Math.cos(k*2.4));
+    for (let j=-Math.floor(r);j<=r;j++) {
+      for (let i=-Math.floor(r);i<=r;i++) {
+        const opacity=1-(i*i+j*j)/(r*r);
+        if (opacity<=0) continue;
+        const index=2*(((cz+j)&1023)*1024+cx+i);
+        const gaps=((cx*31+(cz+j)*13+i*47+k*23)&31)/31;
+        map[index]=Math.max(map[index],opacity*(148+105*gaps));
+        map[index+1]=Math.max(map[index+1],Math.round(255*(1+level/24)));
+      }
+    }
+  }
+}
+
 function terrain(scene: Flight) {
   const water = scene==="coast" || scene==="aurora";
   // Half-unit samples near the flight path, coarser flanks outside the foreground.
@@ -77,21 +104,7 @@ function terrain(scene: Flight) {
   let rootCount = 0;
   const rows = [0];
   // Project each fir onto a periodic 128 x 120 ground strip.
-  const shadows = new Uint8Array(1024*1024);
-  function cast(x:number,z:number,h:number) {
-    if (Math.abs(x)>61) return;
-    const steps = Math.ceil(9*h);
-    for (let k=0; k<steps; k++) {
-      const u = k/steps, r = 1+2.6*h*(1-u);
-      const cx = Math.round(512+8*x-k), cz = Math.round(z*1024/PERIOD+k*.55);
-      for (let j=-Math.floor(r); j<=r; j++) {
-        for (let i=-Math.floor(r); i<=r; i++) {
-          const index = ((cz+j)&1023)*1024+cx+i;
-          shadows[index] = Math.max(shadows[index],(1-(i*i+j*j)/(r*r))*230);
-        }
-      }
-    }
-  }
+  const shadows = new Uint8Array(1024*1024*2);
   let cursor = 0;
   function vertex(x:number,y:number,z:number,u:number,v:number,shade:number) {
     points[cursor++]=x; points[cursor++]=y; points[cursor++]=z;
@@ -131,7 +144,7 @@ function terrain(scene: Flight) {
         const h=(.64+random()*1.05)*(.71+.53*moisture);
         const r=h*(.25+.13*random()), shade=treeTint(moisture,slope,y,random());
         const lean=(random()-.5)*r*.44;
-        cast(u,v,h);
+        castCrown(shadows,u,y,v,h,r);
         if (near) {
           roots[rootCount++]=u; roots[rootCount++]=y; roots[rootCount++]=v;
           roots[rootCount++]=h; roots[rootCount++]=r; roots[rootCount++]=lean; roots[rootCount++]=shade;
@@ -166,12 +179,14 @@ out vec3 world;
 out float track;
 out float blend;
 out float lighting;
+out vec2 woodAxis;
 void main() {
   vec3 p = position;
   tree = crown;
   float depth = p.z+offset;
   float height = abs(crown.x);
   lighting = 0.;
+  woodAxis = vec2(0.);
   float tint = solid ? shape.z : crown.z;
   species = tint<.70 ? 0. : tint<.88 ? 1. : 2.;
   if (solid) {
@@ -194,7 +209,8 @@ void main() {
     p = vec3(root.x+shape.x*radial.x+shape.y*h,
              root.y+height*h,root.z+shape.x*radial.y);
     vec2 direction = crown.z<2.5 ? rotation*crown.xy : radial;
-    lighting = .16+.32*h+.32*dot(direction,vec2(.86,-.5))+.13*shape.z;
+    woodAxis = direction;
+    lighting = .16+.32*h+.32*dot(direction,vec2(.82,.56))+.13*shape.z;
   } else if (crown.z>3.5) {
     float limit = plantRange*(crown.z>5.5 ? 1. : .81);
     lighting = 1.-smoothstep(.68*limit,limit,depth);
@@ -219,12 +235,73 @@ in vec3 world;
 in float track;
 in float blend;
 in float lighting;
+in vec2 woodAxis;
 flat in float species;
 uniform int mode;
 uniform float phase;
 uniform sampler2D landNoise;
 uniform sampler2D firs;
 uniform sampler2D canopy;
+uniform sampler2D barkColor;
+uniform sampler2D barkNormal;
+uniform float barkMix;
+uniform int steps;
+const vec3 sunRay = vec3(.82,1.,.56);
+
+float shadeAt(vec3 p) {
+  vec2 plane = p.xz-sunRay.xz*p.y;
+  vec2 block = textureLod(canopy,vec2(.5+plane.x/128.,plane.y/120.),0.).rg;
+  float top = (block.g-1.)*24.;
+  return block.r*smoothstep(-.24,.24,top-p.y)*(1.-smoothstep(39.,43.,abs(p.x)));
+}
+
+// Single scattering over the last few metres of the view ray. Sample in
+// world space so that shafts remain fixed to gaps in the moving canopy.
+vec3 mistLight(vec3 base,vec3 p) {
+  if (mode==3 || world.z>56. || p.y> -2.) return base;
+  vec3 view=normalize(world);
+  float reach=min(length(world)*.64,5.2);
+  float ds=reach/float(steps);
+  float trans=1., scatter=0.;
+  float density=mode==0 ? .067 : mode==1 ? .034 : .026;
+  for(int i=0;i<6;i++) {
+    if (i>=steps) break;
+    vec3 q=p-view*((float(i)+.5)*ds);
+    float mist=smoothstep(1.8,9.,-q.y);
+    float opacity=1.-exp(-density*mist*ds);
+    float beam=1.-shadeAt(q);
+    scatter+=trans*opacity*beam*beam;
+    trans*=1.-opacity;
+  }
+  float mu=dot(view,normalize(sunRay));
+  float phaseHG=.84*inversesqrt(max(.36,1.16-.8*mu));
+  vec3 sky=mode==0 ? vec3(.47,.55,.68) : vec3(.72,.76,.84);
+  vec3 sunlight=mode==0 ? vec3(.88,.83,.79) : vec3(1.,.77,.49);
+  vec3 fogged=base*trans+sky*.28*(1.-trans)+sunlight*scatter*phaseHG;
+  return mix(base,fogged,(1.-smoothstep(32.,56.,world.z))*smoothstep(2.,4.,-p.y));
+}
+
+vec3 litBark(vec3 p, float shade, vec3 fallback) {
+  if (barkMix<=0.) return fallback;
+  vec2 st=vec2((p.x+p.z)*2.,p.y*1.36);
+  vec3 albedo=texture(barkColor,st).rgb;
+  vec3 bump=texture(barkNormal,st).xyz*2.-1.;
+  vec3 axis=normalize(vec3(woodAxis.x,.001,woodAxis.y));
+  vec3 tangent=vec3(-axis.z,0.,axis.x);
+  vec3 n=normalize(axis*max(.3,bump.z)+.7*(tangent*bump.x+vec3(0.,bump.y,0.)));
+  vec3 l=normalize(sunRay),v=normalize(-world),h=normalize(l+v);
+  float nl=max(dot(n,l),0.), nv=max(dot(n,v),.01);
+  float nh=max(dot(n,h),0.), rough=.81;
+  float a2=rough*rough*rough*rough;
+  float denom=1.+nh*nh*(a2-1.);
+  float D=a2/(3.14159*denom*denom);
+  float k=(1.+rough)*(1.+rough)/8.;
+  float F=.04+.96*pow(clamp(1.-dot(v,h),0.,1.),5.);
+  float spec=D*F/(4.*mix(nv,1.,k)*mix(nl,1.,k));
+  float direct=mode==3 ? 0. : nl*(1.-shade);
+  vec3 linear=albedo*albedo*(.20+.76*direct)+spec*direct;
+  return mix(fallback,sqrt(max(vec3(0.),linear)),barkMix);
+}
 out vec4 color;
 void main() {
   float d = world.z;
@@ -235,8 +312,9 @@ void main() {
   float grain = texture(landNoise,uv*9.).r-.5;
   float patchNoise = texture(landNoise,uv).r-.5;
   vec3 normal = normalize(vec3(tree.x,1.,tree.y));
-  float sun = dot(normal,vec3(.68,.64,-.36));
-  float shadow = texture(canopy,vec2(.5+x/128.,track/120.)).r*(1.-smoothstep(56.,61.,abs(x)));
+  vec3 point = vec3(x,y,track);
+  float sun = dot(normal,normalize(sunRay));
+  float shadow = shadeAt(point);
   float light = .45+.24*sun+.17*patchNoise-.34*shadow;
   bool bark = false;
   bool plant = tree.z>3.5;
@@ -265,7 +343,9 @@ void main() {
     float needle = sin(52.*tree.y-abs(tree.x)*11.+leaf*3.);
     float edge=.57+.32*leaf+.17*needle;
     if (abs(tree.x)>edge) discard;
+    float forwardLight=pow(max(0.,dot(normalize(world),normalize(sunRay))),2.);
     edgeLight = smoothstep(.15,.85,tree.y)*(.38+.62*leaf)*smoothstep(.08,.65,lighting);
+    if (mode!=3) edgeLight=(edgeLight+forwardLight*.45*leaf)*(1.-.78*shadow);
     light=clamp(lighting+.21*leaf+.085*needle-.15*shadow+.08*grain,.08,1.);
   } else if (tree.z>1.5) {
     bark = true;
@@ -286,6 +366,7 @@ void main() {
   vec3 tint = species==0. ? vec3(.84,1.,.97) : species==1. ? vec3(1.19,1.08,.73) : vec3(.81,.94,1.12);
   if (plant) tint = tree.z>5.5 ? vec3(.85,.93,.62) : vec3(1.24,1.13,.69);
   vec3 wood = vec3(.165,.104,.066)*(.58+max(0.,light));
+  if (bark && tree.z>1.5) wood=litBark(point,shadow,wood);
   if (mode != 0) {
     float detail = patchNoise+.55*(texture(landNoise,uv*4.).r-.5)+.28*grain;
     float shade = clamp(.19+.42*normal.y+.26*sun+.24*detail,0.,1.);
@@ -338,6 +419,7 @@ void main() {
       if (mode==3) surface += vec3(.08,.28,.37)*edgeLight;
     }
     if (tree.z<=0. && elevation>=0.) surface *= 1.-.48*shadow;
+    if (tree.z>0. || elevation>=0.) surface=mistLight(surface,point);
     vec3 air = mode==1 ? vec3(.74,.71,.81) : mode==2 ? vec3(.72,.73,.72) : vec3(.15,.33,.49);
     surface=mix(surface,air,.54*smoothstep(10.,72.,d));
     float alpha = 1.-smoothstep(30.,76.,d);
@@ -348,6 +430,7 @@ void main() {
   if (bark) forest = wood*.64+vec3(.016,.026,.047);
   else if (tree.z>0.) forest = forest*tint+vec3(.165,.195,.202)*edgeLight;
   forest = mix(forest,vec3(.56,.62,.71),.07*smoothstep(-12.,-5.,y));
+  forest=mistLight(forest,point);
   float valley = smoothstep(6.,15.,-y + 1.6*sin(.22*world.x+y*.4));
   float haze = 1.-exp(-.016*max(0.,d-6.));
   vec3 ridge = mix(forest, vec3(.59,.61,.75),haze);
@@ -398,7 +481,7 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.activeTexture(gl.TEXTURE2);
   gl.bindTexture(gl.TEXTURE_2D,canopy);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1024,1024,0,gl.RED,gl.UNSIGNED_BYTE,shadows);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,1024,1024,0,gl.RG,gl.UNSIGNED_BYTE,shadows);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
@@ -408,6 +491,8 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
     gl.vertexAttribPointer(index,3,gl.FLOAT,false,24,index*12);
   }
   gl.useProgram(program);
+  const material = loadBark(gl,program);
+  const steps = gl.getUniformLocation(program,"steps");
   gl.uniform1i(gl.getUniformLocation(program,"firs"),1);
   gl.uniform1i(gl.getUniformLocation(program,"canopy"),2);
   gl.enable(gl.DEPTH_TEST);
@@ -430,6 +515,8 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
       const narrow = Math.max(0,Math.min(1,(1.2-ratio)/.7));
       const reach = (mobile.matches ? 14 : 17)+(mode===1 ? 3 : 0);
       const range = trees ? Math.min(21,reach+5*narrow)*scale : 0;
+      material?.update();
+      gl.uniform1i(steps,fogSteps(mobile.matches,scale));
       gl.uniform1f(aspect,ratio);
       gl.uniform1f(detailRange,range);
       gl.uniform1f(plantRange,(mobile.matches ? 20 : 26)*scale*scale);
@@ -447,7 +534,7 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
       gl.uniform1i(solid,1);
       trees?.draw(z,ratio,range);
     },
-    dispose() { trees?.dispose(); gl.deleteTexture(firs); gl.deleteTexture(canopy); gl.deleteTexture(noise); gl.deleteBuffer(buffer); gl.deleteProgram(program); },
+    dispose() { material?.dispose(); trees?.dispose(); gl.deleteTexture(firs); gl.deleteTexture(canopy); gl.deleteTexture(noise); gl.deleteBuffer(buffer); gl.deleteProgram(program); },
   };
 }
 
@@ -502,6 +589,7 @@ export default function MistFlight({sceneId}:{sceneId:Flight}) {
     function lost(event: Event) {
       event.preventDefault();
       cancelAnimationFrame(frame);
+      scene?.dispose();
       scene = undefined;
       if (canvas) delete canvas.dataset.ready;
     }
