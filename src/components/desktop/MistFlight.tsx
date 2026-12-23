@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
+import { treeTint, understory } from "./FlightUnderstory";
 import { createFirs } from "./FlightTrees";
 import { forestAtlas } from "./FlightForest";
 import type { Flight } from "./wallpapers";
@@ -71,7 +72,7 @@ function terrain(scene: Flight) {
     for (let i=0; i<stride; i++) heights[j*stride+i]=heightAt(xs[i],j/2,scene);
   }
   const sample = (i:number,j:number) => heights[((j+PERIOD*2)%(PERIOD*2))*stride+i];
-  const points = new Float32Array(PERIOD * ((stride-1)*12 + (168+40*5)*6) * 6);
+  const points = new Float32Array(PERIOD * ((stride-1)*12 + (168+40*5)*6 + 40*24) * 6);
   const roots = new Float32Array(PERIOD*40*5*7);
   let rootCount = 0;
   const rows = [0];
@@ -107,6 +108,7 @@ function terrain(scene: Flight) {
     // Bias by 16 so all ground values stay below the positive crown range.
     vertex(xs[i],water ? Math.max(-10,h) : h,j/2,dx,dz,water ? h+10-16 : 0);
   }
+  const floorAt = (x:number,z:number) => heightAt(x,z,scene);
   for (let z=0; z<PERIOD; z++) {
     for (let j=z*2; j<z*2+2; j++) {
       for (let i=0; i<stride-1; i++) {
@@ -118,6 +120,7 @@ function terrain(scene: Flight) {
       const near = x>=-20 && x<20;
       const t = z*Math.PI*2/PERIOD;
       const moisture = .52+.26*Math.sin(.39*x+3*t+Math.sin(7*t))+.22*Math.cos(.68*x-6*t);
+      if (near) understory(x,z,moisture,water,scene==="alpine",floorAt,vertex);
       const count = near ? 5 : 1;
       for (let i=0; i<count; i++) {
         if (random()>.14+moisture) continue;
@@ -126,7 +129,7 @@ function terrain(scene: Flight) {
         const slope = Math.abs(heightAt(u+.4,v,scene)-heightAt(u-.4,v,scene));
         if (slope>.56+random()*.95) continue;
         const h=(.64+random()*1.05)*(.71+.53*moisture);
-        const r=h*(.25+.13*random()), shade=.52+.48*random();
+        const r=h*(.25+.13*random()), shade=treeTint(moisture,slope,y,random());
         const lean=(random()-.5)*r*.44;
         cast(u,v,h);
         if (near) {
@@ -152,6 +155,8 @@ layout(location=1) in vec3 crown;
 layout(location=2) in vec4 root;
 layout(location=3) in vec3 shape;
 uniform float detailRange;
+uniform float plantRange;
+flat out float species;
 uniform float cameraZ;
 uniform bool solid;
 uniform float offset;
@@ -167,16 +172,34 @@ void main() {
   float depth = p.z+offset;
   float height = abs(crown.x);
   lighting = 0.;
+  float tint = solid ? shape.z : crown.z;
+  species = tint<.70 ? 0. : tint<.88 ? 1. : 2.;
   if (solid) {
     depth = root.z;
     height = root.w;
     float angle = shape.z*133.;
     mat2 rotation = mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
     vec2 radial = rotation*position.xz;
-    p = vec3(root.x+shape.x*radial.x+shape.y*position.y,
-             root.y+height*position.y,root.z+shape.x*radial.y);
+    float h = position.y;
+    float reach = length(radial);
+    if (species==1.) {
+      // A clear lower bole and upswept, broad upper limbs.
+      h += .26*smoothstep(0.,.19,h)*(1.-h)+.08*reach;
+      radial *= .96+.35*h;
+    } else if (species==2.) {
+      h -= .105*reach;
+    } else {
+      radial *= 1.-.32*max(0.,h);
+    }
+    p = vec3(root.x+shape.x*radial.x+shape.y*h,
+             root.y+height*h,root.z+shape.x*radial.y);
     vec2 direction = crown.z<2.5 ? rotation*crown.xy : radial;
-    lighting = .18+.29*position.y+.31*dot(direction,vec2(.86,-.5))+.15*shape.z;
+    lighting = .16+.32*h+.32*dot(direction,vec2(.86,-.5))+.13*shape.z;
+  } else if (crown.z>3.5) {
+    float limit = plantRange*(crown.z>5.5 ? 1. : .81);
+    lighting = 1.-smoothstep(.68*limit,limit,depth);
+    // Collapse fully faded foliage into its base without moving it across the screen.
+    p.y -= (1.-lighting)*crown.y*.10;
   } else if (crown.z>0.) {
     tree.x = sign(crown.x);
   }
@@ -196,6 +219,7 @@ in vec3 world;
 in float track;
 in float blend;
 in float lighting;
+flat in float species;
 uniform int mode;
 uniform float phase;
 uniform sampler2D landNoise;
@@ -215,19 +239,41 @@ void main() {
   float shadow = texture(canopy,vec2(.5+x/128.,track/120.)).r*(1.-smoothstep(56.,61.,abs(x)));
   float light = .45+.24*sun+.17*patchNoise-.34*shadow;
   bool bark = false;
+  bool plant = tree.z>3.5;
+  float edgeLight = 0.;
   // Complementary coverage avoids a hard silhouette swap or a second blend pass.
-  if (tree.z>0.) {
+  if (tree.z>0. && !plant) {
     float threshold = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     if ((tree.z>1.5) != (threshold<blend)) discard;
   }
-  if (tree.z>2.5) {
+  if (plant) {
+    float h=tree.y, side=abs(tree.x);
+    float fleck=textureLod(landNoise,tree.xy*.054,0.).r;
+    if (tree.z>5.5) {
+      if (length(vec2(side,(h-.39)*1.52))>.63+.36*fleck) discard;
+    } else if (tree.z>4.5) {
+      float frond=abs(fract(7.*h-2.4*side)-.5);
+      if (side>.08+.76*sin(3.14*h) || (side>.06 && frond>.27+.13*fleck)) discard;
+    } else {
+      float blade=abs(fract(6.*tree.x/(.52+.48*h)+h*h)-.5);
+      if (blade>.39*(1.-h)+.07 || side>.32+.68*h) discard;
+    }
+    if (lighting<=fract(dot(gl_FragCoord.xy,vec2(.754877,.56984)))) discard;
+    light=.17+.49*h+.32*fleck-.28*shadow;
+  } else if (tree.z>2.5) {
     float leaf = textureLod(landNoise,tree.xy*vec2(.036,.069),0.).r;
     float needle = sin(52.*tree.y-abs(tree.x)*11.+leaf*3.);
-    if (abs(tree.x)>.61+.27*leaf+.14*needle) discard;
+    float edge=.57+.32*leaf+.17*needle;
+    if (abs(tree.x)>edge) discard;
+    edgeLight = smoothstep(.15,.85,tree.y)*(.38+.62*leaf)*smoothstep(.08,.65,lighting);
     light=clamp(lighting+.21*leaf+.085*needle-.15*shadow+.08*grain,.08,1.);
   } else if (tree.z>1.5) {
     bark = true;
-    light = lighting+.17*grain;
+    // Longitudinal fissures in world space; texture repeats after 120 units.
+    vec2 grainUV=vec2((x+track)*.25+y*.003,y*.028);
+    float ridge=textureLod(landNoise,grainUV,0.).r;
+    float crack=smoothstep(.32,.49,abs(ridge-.5));
+    light=lighting+.29*grain+.22*ridge-.43*crack-.13*shadow;
   } else if (tree.z > 0.) {
     vec2 st = vec2(.5+.47*tree.x,1.-tree.y);
     float slot = min(7.,floor((tree.z-.52)*16.6667));
@@ -237,6 +283,9 @@ void main() {
     light = .05+.21*tree.y+.13*tree.x+.63*fir.g+.10*grain+.19*(tree.z-.7);
     if (bark) light=.22+.13*tree.x;
   }
+  vec3 tint = species==0. ? vec3(.84,1.,.97) : species==1. ? vec3(1.19,1.08,.73) : vec3(.81,.94,1.12);
+  if (plant) tint = tree.z>5.5 ? vec3(.85,.93,.62) : vec3(1.24,1.13,.69);
+  vec3 wood = vec3(.165,.104,.066)*(.58+max(0.,light));
   if (mode != 0) {
     float detail = patchNoise+.55*(texture(landNoise,uv*4.).r-.5)+.28*grain;
     float shade = clamp(.19+.42*normal.y+.26*sun+.24*detail,0.,1.);
@@ -281,7 +330,13 @@ void main() {
       surface = vec3(.41,.59,.79)*shade;
       if (tree.z>0.) surface=vec3(.03,.09,.16)+vec3(.24,.34,.47)*smoothstep(.48,.72,light);
     }
-    if (bark) surface = vec3(.115,.084,.062)*(.65+light);
+    if (bark) surface = wood*(mode==3 ? .5 : 1.);
+    else if (tree.z>0.) {
+      surface *= tint;
+      if (mode==1) surface += vec3(.49,.33,.21)*edgeLight;
+      if (mode==2) surface += vec3(.32,.29,.09)*edgeLight;
+      if (mode==3) surface += vec3(.08,.28,.37)*edgeLight;
+    }
     if (tree.z<=0. && elevation>=0.) surface *= 1.-.48*shadow;
     vec3 air = mode==1 ? vec3(.74,.71,.81) : mode==2 ? vec3(.72,.73,.72) : vec3(.15,.33,.49);
     surface=mix(surface,air,.54*smoothstep(10.,72.,d));
@@ -290,7 +345,9 @@ void main() {
     return;
   }
   vec3 forest = mix(vec3(.044,.091,.16), vec3(.24,.335,.44),light);
-  if (bark) forest = vec3(.09,.086,.098);
+  if (bark) forest = wood*.64+vec3(.016,.026,.047);
+  else if (tree.z>0.) forest = forest*tint+vec3(.165,.195,.202)*edgeLight;
+  forest = mix(forest,vec3(.56,.62,.71),.07*smoothstep(-12.,-5.,y));
   float valley = smoothstep(6.,15.,-y + 1.6*sin(.22*world.x+y*.4));
   float haze = 1.-exp(-.016*max(0.,d-6.));
   vec3 ridge = mix(forest, vec3(.59,.61,.75),haze);
@@ -362,6 +419,7 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
   const solid = gl.getUniformLocation(program,"solid");
   const cameraZ = gl.getUniformLocation(program,"cameraZ");
   const detailRange = gl.getUniformLocation(program,"detailRange");
+  const plantRange = gl.getUniformLocation(program,"plantRange");
   const mobile = matchMedia("(pointer: coarse)");
   return {
     draw(ms: number, scale:number) {
@@ -374,6 +432,7 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
       const range = trees ? Math.min(21,reach+5*narrow)*scale : 0;
       gl.uniform1f(aspect,ratio);
       gl.uniform1f(detailRange,range);
+      gl.uniform1f(plantRange,(mobile.matches ? 20 : 26)*scale*scale);
       gl.uniform1i(solid,0);
       const z = travel(ms);
       gl.uniform1f(cameraZ,z);

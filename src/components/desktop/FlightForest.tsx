@@ -15,8 +15,9 @@ export function forestAtlas() {
   ctx.lineCap = "round";
   for (let n=0; n<8; n++) {
     const center = n*128+64;
-    const base = 182+random()*42;
-    const width = 36+random()*17;
+    const pine = n>=3 && n<6, fir=n>=6;
+    const base = (pine ? 125 : 182)+random()*36;
+    const width = (pine ? 45 : fir ? 40 : 34)+random()*10;
     ctx.save();
     ctx.beginPath();
     ctx.rect(center-61,2,122,254);
@@ -27,10 +28,10 @@ export function forestAtlas() {
     ctx.lineTo(center+.5,6);
     ctx.lineTo(center+3,256);
     ctx.fill();
-    for (let y=base; y>5; y-=2+random()*4) {
+    for (let y=base; y>5; y-=(pine ? 4 : 2)+random()*4) {
       for (const sign of [-1,1]) {
-        const length = sign*(3+width*Math.pow(y/base,.8))*(.43+.62*random());
-        const drop = Math.abs(length)*(.18+.45*random());
+        const length = sign*(3+width*Math.pow(y/base,pine ? .36 : fir ? .72 : .96))*(.43+.62*random());
+        const drop = Math.abs(length)*((pine ? -.28 : fir ? .47 : .12)+.37*random());
         const start = y+random()*6;
         ctx.strokeStyle = "rgb(0,"+Math.round(45+random()*87+sign*23+(1-y/base)*38)+",0)";
         ctx.lineWidth = 1.2+random()*2;
