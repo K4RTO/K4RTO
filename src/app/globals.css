@@ -1414,6 +1414,8 @@ html[data-reduce-motion=true] .mobile-home :is(button,a):active {transform:none}
 [data-phone] .stage-bar > div button {scroll-snap-align:none}
 [data-phone] .stage-bar > div {scroll-snap-type:none}
 [data-phone] .safari-start {padding:18px!important}
+.finder-info.glass-surface {color:#f5f6fc}
+[data-theme=light] .finder-info.glass-surface {color:#1d273b}
 [data-phone] .finder-glass-app {min-width:0}
 [data-phone] .location-toggle {display:block;text-align:left;padding:10px 16px;background:#323b4d;color:#b6d9ff;font-weight:600}
 [data-phone] [data-locations=false] .finder-sidebar-glass,[data-phone] [data-locations=true] .finder-files {display:none}

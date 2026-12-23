@@ -36,6 +36,8 @@ export function moveMenuFocus(e: React.KeyboardEvent<HTMLDivElement>) {
 export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
+  // A long press can synthesize a click on the newly mounted item under the finger.
+  const pressed = useRef<HTMLButtonElement | null>(null);
   const [branch,enter]=useState<MenuItem|null>(null);
   const entries=branch?.children?[{label:"‹  "+branch.label,action:()=>enter(null)},...branch.children]:items;
 
@@ -88,12 +90,17 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
           key={i}
           type="button"
           role="menuitem"
+          onPointerDown={e => { pressed.current = e.currentTarget; }}
+          onPointerCancel={() => { pressed.current = null; }}
           aria-haspopup={item.children?"menu":undefined}
           onKeyDown={e=>{if(item.children&&e.key==="ArrowRight")enter(item);}}
           title={item.disabled || (!item.action&&!item.children) ? item.reason ?? t("menu.notAvailable") : undefined}
           disabled={!!item.disabled || (!item.action&&!item.children)}
           onClick={e => {
             e.stopPropagation();
+            const startedHere = pressed.current === e.currentTarget;
+            pressed.current = null;
+            if (e.detail > 0 && !startedHere) return;
             if(item.children){enter(item);return;}
             if(branch && i===0){enter(null);return;}
             item.action?.();

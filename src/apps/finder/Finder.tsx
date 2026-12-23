@@ -180,7 +180,7 @@ function CloseXIcon()     { return <svg width="12" height="12" viewBox="0 0 24 2
 function GetInfoPanel({ file, onClose, t }: { file: FileEntry; onClose: () => void; t: (key: string, vars?: Record<string, string>) => string }) {
   const lastSlash = file.fullPath.lastIndexOf("/");
   const where = lastSlash > 0 ? file.fullPath.slice(0, lastSlash) : "/";
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const ext = file.type === "file" && file.name.lastIndexOf(".") > 0 ? file.name.split(".").pop() : "";
 
   // ESC to close — matches AboutThisMac / Spotlight modal conventions
   useEffect(() => {
@@ -196,11 +196,12 @@ function GetInfoPanel({ file, onClose, t }: { file: FileEntry; onClose: () => vo
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
-        className="glass-surface glass-thick glass-radius-panel glass-shadow-lg"
+        className="finder-info glass-surface glass-thick glass-radius-panel glass-shadow-lg"
         style={{
-          width: 340,
+          width: "min(340px, 92vw)",
+          maxHeight: "80dvh",
+          overflowY: "auto",
           padding: 22,
-          color: "rgba(255,255,255,0.92)",
           animation: "spring-pop 0.22s var(--spring-bouncy) both",
           position: "relative",
         }}
@@ -211,8 +212,8 @@ function GetInfoPanel({ file, onClose, t }: { file: FileEntry; onClose: () => vo
         <button
           onClick={onClose}
           className="absolute flex items-center justify-center"
-          style={{ zIndex: 10, top: 12, left: 12, width: 22, height: 22, borderRadius: "50%", backgroundColor: "rgba(255,255,255,0.10)", color: "rgba(255,255,255,0.65)" }}
-          aria-label={t("finder.ctx.getInfo")}
+          style={{ zIndex: 10, top: 8, left: 8, width: 40, height: 40, borderRadius: "50%", backgroundColor: "rgba(255,255,255,0.10)", color: "inherit" }}
+          aria-label={t("menu.file.closeWindow")}
         >
           <CloseXIcon />
         </button>
@@ -227,7 +228,7 @@ function GetInfoPanel({ file, onClose, t }: { file: FileEntry; onClose: () => vo
           <div style={{ fontSize: 15, fontWeight: 600, textAlign: "center", maxWidth: 280, wordBreak: "break-word" }}>
             {file.name}
           </div>
-          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.45)", marginTop: 4 }}>
+          <div style={{ fontSize: 11, color: "inherit", marginTop: 4 }}>
             {file.size} · {file.kind}
           </div>
         </div>
@@ -242,16 +243,16 @@ function GetInfoPanel({ file, onClose, t }: { file: FileEntry; onClose: () => vo
             ...(ext ? [[t("finder.info.extension"), ext.toUpperCase()] as [string, string]] : []),
           ].map(([k, v]) => (
             <div key={k} className="flex items-baseline gap-3" style={{ padding: "4px 0", fontSize: 12 }}>
-              <div style={{ width: 90, color: "rgba(255,255,255,0.45)", textAlign: "right", flexShrink: 0 }}>{k}</div>
-              <div style={{ color: "rgba(255,255,255,0.88)", wordBreak: "break-all", overflow: "hidden" }}>{v}</div>
+              <div style={{ width: 90, color: "inherit", textAlign: "right", flexShrink: 0 }}>{k}</div>
+              <div style={{ color: "inherit", wordBreak: "break-all", overflow: "hidden" }}>{v}</div>
             </div>
           ))}
         </div>
 
         {/* Path */}
         <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.10)" }}>
-          <div style={{ fontSize: 10, color: "rgba(255,255,255,0.4)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 4 }}>{t("finder.info.path")}</div>
-          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.65)", wordBreak: "break-all", fontFamily: "Menlo, monospace" }}>{file.fullPath}</div>
+          <div style={{ fontSize: 10, color: "inherit", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 4 }}>{t("finder.info.path")}</div>
+          <div style={{ fontSize: 11, color: "inherit", wordBreak: "break-all", fontFamily: "Menlo, monospace" }}>{file.fullPath}</div>
         </div>
       </div>
     </div>
