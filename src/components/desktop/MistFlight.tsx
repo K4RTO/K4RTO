@@ -232,6 +232,7 @@ uniform float plantRange;
 uniform float phase;
 uniform float flutter;
 uniform bool ocean;
+uniform bool alpine;
 uniform vec3 sunRay;
 ${tide}
 ${windField}
@@ -319,6 +320,10 @@ void main() {
     p.y -= (1.-lighting)*crown.y*height;
   } else if (crown.z>0.) {
     tree.x = sign(crown.x);
+    if (alpine) {
+      float treeRetreat=smoothstep(22.,34.,depth);
+      p.y-=treeRetreat*crown.y*height;
+    }
     if (crown.y>0. && depth<56.) {
       p.x += .035*height*crown.y*gust(position.x,position.z)*(1.-smoothstep(24.,56.,depth));
     }
@@ -330,7 +335,13 @@ void main() {
   track = solid ? p.z+cameraZ : p.z;
   world = vec3(p.xy,d);
   float shift=cameraX*min(1.,d*.125);
-  gl_Position = vec4((p.x-shift) * 2.0/aspect, p.y * 2.0 + .44*d, 1.0086*d - 1.0, d);
+  // Carry the far fog over the ridge instead of clipping it to individual peaks.
+  float projectedY=p.y;
+  if (alpine && d>28.) {
+    float cloudDeck=-7.8+.85*sin(.21*p.x+2.*phase);
+    projectedY=mix(p.y,cloudDeck,smoothstep(28.,44.,d));
+  }
+  gl_Position = vec4((p.x-shift) * 2.0/aspect, projectedY * 2.0 + .44*d, 1.0086*d - 1.0, d);
 }`;
 
 const fragment = `#version 300 es
@@ -516,6 +527,7 @@ void main() {
   }
   vec3 tint = species==0. ? vec3(.84,1.,.97) : species==1. ? vec3(1.19,1.08,.73) : vec3(.81,.94,1.12);
   if (plant) tint = tree.z>5.5 ? vec3(.85,.93,.62) : vec3(1.24,1.13,.69);
+  if (plant && mode==1) tint=vec3(.93,.96,1.);
   vec3 wood = vec3(.165,.104,.066)*(.58+max(0.,light));
   if (bark && tree.z>1.5) wood=litBark(point,shadow,wood);
   if (mode != 0) {
@@ -616,7 +628,7 @@ void main() {
       // Extinguish the terrain detail before fading the fog into the sky plate.
       // Use the same low-frequency cloud colour across tree and ground fragments.
       float roll=.5+.5*sin(.23*x+4.*t+.7*sin(.52*x-3.*t));
-      vec3 cloud=mix(vec3(.61,.61,.74),vec3(.84,.75,.80),roll);
+      vec3 cloud=mix(vec3(.57,.59,.72),vec3(.75,.69,.78),roll);
       surface=mix(surface,cloud,smoothstep(19.,36.,bank));
       alpha=1.-smoothstep(36.,54.,bank);
     }
@@ -706,6 +718,7 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
   const mode = {mist:0,alpine:1,coast:2,aurora:3}[sceneId];
   gl.uniform1i(gl.getUniformLocation(program,"mode"),mode);
   gl.uniform1i(gl.getUniformLocation(program,"ocean"),mode===2 ? 1 : 0);
+  gl.uniform1i(gl.getUniformLocation(program,"alpine"),mode===1 ? 1 : 0);
   const ray = mode===2 ? coastalSun : inlandSun;
   gl.uniform3f(gl.getUniformLocation(program,"sunRay"),ray[0],ray[1],ray[2]);
   const phase = gl.getUniformLocation(program,"phase");
