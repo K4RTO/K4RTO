@@ -1314,3 +1314,179 @@ html[data-theme=light] .mist-scene ~ * .mobile-home header strong {color:#191a1f
   .mobile-home :is(button,a):active {transform:none}
 }
 html[data-reduce-motion=true] .mobile-home :is(button,a):active {transform:none}
+
+/* Phone controls live inside the app window, independent of desktop window width. */
+.note-tabs,.location-toggle,.direction-pad,.mine-phone,.block-phone {display:none}
+[data-phone] .app-viewport {
+  container-type:size;
+  overscroll-behavior:contain;
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+[data-phone] .app-viewport > :first-child {min-width:0}
+[data-phone] .app-viewport :is(button,a) {touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+[data-phone] .app-viewport :is(input:not([type=range]),textarea,select) {font-size:16px!important}
+[data-phone] .app-viewport button:active:enabled {opacity:.78}
+[data-phone] .stage-bar {
+  height:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;
+  padding:5px 6px 8px;border-radius:18px;min-width:0;
+}
+[data-phone] .stage-bar > div {scrollbar-width:none!important;overscroll-behavior-x:contain;scroll-snap-type:x proximity}
+[data-phone] .stage-bar > div button {height:40px;min-width:40px;scroll-snap-align:center;font-size:14px}
+[data-phone] .stage-bar > span {text-align:center;font-size:13px;line-height:16px}
+[data-phone] .stage-result > div {max-width:calc(100% - 28px);padding:20px}
+[data-phone] .stage-result button {min-height:44px}
+[data-phone]:is([data-app=snake],[data-app=game2048],[data-app=minesweeper],[data-app=tetris]) .app-viewport > :first-child {
+  padding:12px clamp(12px,4cqw,16px) 16px!important;gap:10px!important;
+  min-height:min(540px,100%);min-width:0;
+}
+[data-phone] .snake-arena {grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto}
+[data-phone] .snake-arena small,[data-phone] .mine-desktop,[data-phone] .block-desktop {display:none}
+[data-phone] .snake-arena header strong {font-size:21px}
+[data-phone] .snake-arena header div {min-width:58px}
+[data-phone] .snake-arena section {gap:6px}
+[data-phone] .snake-arena section button {min-height:40px;padding:6px 10px}
+[data-phone] .snake-prompt {top:50%;max-width:96%;text-align:center;white-space:normal;padding:14px}
+[data-phone] .snake-prompt button,[data-phone] .tile-undo {min-height:44px;min-width:44px}
+[data-phone] .direction-pad {
+  display:grid;grid-template-columns:repeat(4,1fr);gap:9px;
+  width:100%;max-width:420px;align-self:center;justify-self:center;
+}
+[data-phone] .direction-pad button {
+  background:#c4ffed1f;box-shadow:inset 0 1px #ffffff23;border-radius:16px;
+  height:clamp(46px,8cqh,60px);font-size:24px;font-weight:500;color:#cbffea;
+}
+[data-phone] .direction-pad button:disabled {opacity:.45}
+[data-phone][data-app=game2048] .direction-pad button {color:#62432c;background:#8c5a2e22}
+[data-phone][data-app=game2048] .stage-bar + div > div {min-width:0!important;padding-inline:8px!important}
+[data-phone] .mine-phone,[data-phone] .block-phone {display:block;text-align:center;width:100%;font-size:12px}
+[data-phone][data-app=minesweeper] .stage-bar + div {gap:4px}
+[data-phone][data-app=minesweeper] .stage-bar + div button {min-height:40px;padding-inline:6px!important}
+[data-phone][data-app=minesweeper] button[aria-disabled] {-webkit-touch-callout:none;user-select:none}
+[data-phone] .block-layout {
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(88px,29cqw,124px);
+  grid-template-rows:auto minmax(0,1fr) auto auto auto;gap:8px;container-type:normal;
+}
+[data-phone] .block-board {
+  grid-column:1;grid-row:1/4;place-self:center;touch-action:none;
+  width:min(100%,calc((100cqh - 260px) / 2))!important;max-height:100%;
+}
+[data-phone] .block-side {display:contents}
+[data-phone] .block-side > .grid {grid-column:2;grid-row:1;align-self:start;grid-template-columns:1fr}
+[data-phone] .block-side > .grid > div {padding:5px!important}
+[data-phone] .block-side > .grid + div {grid-column:2;grid-row:2;align-self:center}
+[data-phone] .block-side > button[data-game-control=hold] {grid-column:2;grid-row:3;align-self:end;height:48px;font-size:12px}
+[data-phone] .block-preview {width:54px}
+[data-phone] button .block-preview {display:none}
+[data-phone] .block-controls {grid-row:4;grid-column:1/-1;gap:7px}
+[data-phone] .block-controls button {height:46px;font-size:14px}
+[data-phone] .block-controls button:nth-child(-n+3) {font-size:23px}
+[data-phone] .block-restart {grid-row:5;grid-column:2;min-height:44px;margin:0!important;padding:5px!important}
+[data-phone] .block-side > div:last-child {grid-row:5;grid-column:1;align-self:center;color:#c3cadd!important}
+@container (max-height:680px) {
+  [data-phone] .block-side > .grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-phone] .block-side > .grid > div {padding:4px 0!important}
+  [data-phone] .block-preview {width:40px}
+}
+@container (max-height:510px) {
+  [data-phone]:is([data-app=snake],[data-app=game2048],[data-app=minesweeper],[data-app=tetris]) .app-viewport > :first-child {min-height:510px}
+  [data-phone] .block-board {width:125px!important}
+}
+
+/* Keep horizontal movement local to toolbars and oversized documents. */
+[data-phone] :is(.app-tools,.terminal-tools,.safari-bar,.finder-toolbar-glass,.word-sheet > div:first-child,.text-workspace > div:nth-child(2),.code-body > div:first-child) {
+  display:flex;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;
+  padding-inline:12px!important;white-space:nowrap;min-height:48px;flex-shrink:0;
+}
+[data-phone] :is(.app-tools,.terminal-tools,.safari-bar,.finder-toolbar-glass,.word-sheet > div:first-child,.text-workspace > div:nth-child(2),.code-body > div:first-child) > * {flex-shrink:0}
+[data-phone] :is(.app-tools,.terminal-tools,.safari-bar,.finder-toolbar-glass,.word-sheet,.text-workspace,.code-body,.case-study) button {min-height:38px;min-width:36px}
+[data-phone] .app-tools.glass-surface {background:#283247;backdrop-filter:none}
+[data-phone] .word-sheet > div:first-child > span {display:none}
+[data-phone] .word-sheet [contenteditable] {overflow-wrap:anywhere}
+[data-phone] .terminal-tools {padding-block:4px}
+[data-phone] .safari-bar input {min-width:125px}
+[data-phone] .safari-start {padding:18px!important}
+[data-phone] .finder-glass-app {min-width:0}
+[data-phone] .location-toggle {display:block;text-align:left;padding:10px 16px;background:#323b4d;color:#b6d9ff;font-weight:600}
+[data-phone] [data-locations=false] .finder-sidebar-glass,[data-phone] [data-locations=true] .finder-files {display:none}
+[data-phone] .finder-sidebar-glass {width:100%!important}
+[data-phone] .finder-sidebar-glass button,[data-phone] .finder-row {min-height:44px}
+[data-phone] .finder-toolbar-glass > div {min-width:max-content}
+[data-phone] .finder-files .w-20 {width:64px}
+[data-phone] .notes-workspace {flex-direction:column}
+[data-phone] .note-tabs {display:flex;flex-shrink:0;padding:8px;gap:5px;background:#292828}
+[data-phone] .note-tabs button {flex:1;font-size:13px;color:#ffdb80;min-height:41px;border-radius:12px}
+[data-phone] .note-tabs button[aria-pressed=true] {background:#ffda721f}
+[data-phone] .note-tabs button:last-child {flex:0 0 44px;font-size:22px}
+[data-phone] .notes-workspace > div {width:100%!important;min-height:0;flex:1}
+[data-phone] .notes-workspace:not([data-note-panel="0"]) > div:nth-of-type(1),
+[data-phone] .notes-workspace:not([data-note-panel="1"]) > div:nth-of-type(2),
+[data-phone] .notes-workspace:not([data-note-panel="2"]) > div:nth-of-type(3) {display:none}
+[data-phone] .notes-workspace > div > .px-6 {padding-inline:14px}
+[data-phone] .notes-workspace button {min-height:36px}
+[data-phone] .code-activities {gap:8px}
+[data-phone] .code-activities button {min-height:44px}
+[data-phone] .code-sidebar {width:calc(100% - 48px)!important}
+[data-phone] .code-sidebar button {min-height:38px}
+[data-phone] .code-sidebar + .code-body {display:none}
+[data-phone] .code-body {min-width:0}
+[data-phone] .calendar-split {flex-direction:column-reverse;min-height:0}
+[data-phone] .calendar-split > div:first-child {width:100%!important;max-height:36%;padding:8px 14px;gap:5px}
+[data-phone] .calendar-split > div:first-child > div:nth-child(-n+3) {display:none!important}
+[data-phone] .calendar-split :is(button,input,select) {min-height:36px}
+[data-phone] .calendar-split button[aria-pressed] {min-height:0}
+[data-phone] .month-navigation {gap:4px;padding:6px 8px}
+[data-phone] .month-navigation button {min-width:36px}
+[data-phone] .month-navigation select {max-width:29%;font-size:14px!important}
+[data-phone] .month-navigation h2 {font-size:14px!important}
+[data-phone] .clock-cities {grid-template-columns:repeat(2,minmax(0,1fr))!important;padding:12px;gap:8px}
+[data-phone][data-app=clock] header > div:first-child {background:#242632;overflow:auto;padding:6px;gap:2px}
+[data-phone][data-app=clock] header svg {display:none}
+[data-phone][data-app=clock] header button {white-space:nowrap;font-size:13px;min-height:42px;padding-inline:8px}
+[data-phone][data-app=clock] .text-6xl {font-size:12cqw}
+[data-phone][data-app=settings] main .px-8 {padding-inline:14px}
+[data-phone][data-app=settings] aside button {min-height:44px}
+[data-phone] .calc-panel > div:first-child {position:relative!important;top:0!important;left:0!important;align-self:center;margin:10px auto 0;flex-shrink:0}
+[data-phone] .calc-panel > div:first-child button {min-height:38px}
+[data-phone][data-app=preview] .app-tools > span:first-child {max-width:100px}
+[data-phone][data-app=preview] .app-tools :is(a,button) {min-height:36px}
+[data-phone][data-app=music] [data-mini] {overflow:auto}
+[data-phone][data-app=music] [data-mini] > div:first-child {justify-content:flex-start;gap:5px}
+[data-phone][data-app=music] :is(button,a) {min-height:36px;display:inline-flex;align-items:center;padding-inline:7px}
+[data-phone][data-app=maps] section {justify-content:center;padding:14px}
+[data-phone][data-app=maps] aside {max-width:none}
+[data-phone][data-app=maps] svg {max-height:min(80cqw,41cqh)}
+[data-phone][data-app=maps] button {min-height:38px}
+[data-phone][data-app=weather] .sky-orb {width:18cqw;height:18cqw;top:28%!important}
+[data-phone][data-app=weather] .min-h-full {padding:20px 12px}
+[data-phone][data-app=weather] button {min-height:42px;padding-inline:9px}
+[data-phone]:is([data-app=photos],[data-app=freeform]) nav {flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:4px;padding:8px}
+[data-phone]:is([data-app=photos],[data-app=freeform]) nav > * {display:inline-flex;align-items:center;min-height:40px;white-space:nowrap;flex-shrink:0}
+[data-phone][data-app=photos] section .grid {grid-template-columns:repeat(2,minmax(0,1fr))!important}
+[data-phone][data-app=arcade] button {min-height:40px;min-width:36px}
+[data-phone] .case-study nav {flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+[data-phone] .case-study nav button {flex-shrink:0}
+[data-phone] .case-study article {padding:14px}
+@media (prefers-reduced-motion: reduce) {
+  [data-phone] .app-viewport :is(.tile-pop,.tile-spawn,.ms-cell-reveal) {animation:none!important}
+}
+@media (orientation: landscape) and (max-height: 550px) and (min-width: 565px) {
+  [data-phone]:is([data-app=snake],[data-app=game2048],[data-app=minesweeper],[data-app=tetris]) .app-viewport > :first-child {
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:312px;
+    grid-template-rows:auto auto 1fr auto;padding:10px 16px!important;gap:7px!important;
+  }
+  [data-phone] :is(.snake-stage,.stage-bar + div + div:has(.number-board)) {
+    grid-column:2;grid-row:1/-1;
+  }
+  [data-phone] .direction-pad {grid-column:1;grid-row:4}
+  [data-phone][data-app=minesweeper] .stage-bar + div + div {align-self:start}
+  [data-phone][data-app=minesweeper] .stage-bar + div + div + div {grid-column:2;grid-row:1/-1}
+  [data-phone] .block-layout {display:contents}
+  [data-phone] .block-board {grid-column:2;grid-row:1/-1;width:min(100%,max(144px,50cqh - 12px))!important}
+  [data-phone] .block-side > .grid {grid-column:1;grid-row:2;grid-template-columns:repeat(4,1fr)}
+  [data-phone] .block-side > .grid + div {display:none}
+  [data-phone] .block-controls {grid-column:1;grid-row:3}
+  [data-phone] .block-controls button {height:40px}
+  [data-phone] .block-side > button[data-game-control=hold] {grid-column:1;grid-row:4;width:48%;height:42px}
+  [data-phone] .block-restart {grid-column:1;grid-row:4;width:48%;justify-self:end}
+  [data-phone] .block-side > div:last-child {display:none}
+}

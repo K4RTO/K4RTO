@@ -154,6 +154,7 @@ export default function Music({ windowId }: AppComponentProps) {
   const {dispatch}=useWindowManager();
   const full=useRef(state.windows.get(windowId)?.rect);
   function resize(){
+    if (document.querySelector('[data-phone][data-app="music"]')) {setMini(!mini);return;}
     const rect=state.windows.get(windowId)?.rect;
     if(!rect)return;
     if(!mini)full.current=rect;

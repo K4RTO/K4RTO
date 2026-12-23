@@ -217,6 +217,7 @@ export default function Tetris(_props: AppComponentProps) {
 
   // Refs that the game loop reads — avoids recomputing the loop's deps on
   // every render-causing state change.
+  const gesture = useRef<{x:number;y:number}|null>(null);
   const boardRef = useRef(board);
   const pieceRef = useRef(piece);
   const statusRef = useRef(status);
@@ -414,7 +415,23 @@ export default function Tetris(_props: AppComponentProps) {
         result={status === "won" ? "won" : status === "over" ? "lost" : null} />
       <div className="block-layout">
       {/* Board (left) */}
-      <div
+      <div className="block-board"
+        onTouchStart={e=>{
+          const p=e.touches[0];
+          gesture.current=e.touches.length===1 && status==="playing" ? {x:p.clientX,y:p.clientY} : null;
+        }}
+        onTouchCancel={()=>{gesture.current=null;}}
+        onTouchEnd={e=>{
+          const start=gesture.current;
+          gesture.current=null;
+          if(!start || status!=="playing") return;
+          const dx=e.changedTouches[0].clientX-start.x, dy=e.changedTouches[0].clientY-start.y;
+          if(Math.max(Math.abs(dx),Math.abs(dy))<10) rotate("cw");
+          else if(Math.abs(dx)>Math.abs(dy)) tryMove(Math.sign(dx),0);
+          else if(dy>44) hardDrop();
+          else if(dy<0) rotate("ccw");
+          else if(tryMove(0,1)) setScore(s=>s+1);
+        }}
         style={{
           background: "#0f0f1a",
           border: "1px solid rgba(255,255,255,0.10)",
@@ -454,7 +471,7 @@ export default function Tetris(_props: AppComponentProps) {
       </div>
 
       {/* Side panel: score / level / next / hint */}
-      <div className="flex flex-col gap-2 overflow-y-auto" style={{ minWidth: 130, flex: 1 }}>
+      <div className="block-side flex flex-col gap-2 overflow-y-auto" style={{ minWidth: 130, flex: 1 }}>
         <div className="grid grid-cols-2 gap-1.5">
           <SidePill label={t("tetris.score")} value={score} />
           <SidePill label={t("tetris.best")} value={best} />
@@ -494,7 +511,7 @@ export default function Tetris(_props: AppComponentProps) {
           </button>
         </div>
         <button
-          onClick={() => newGame()}
+          className="block-restart" onClick={() => newGame()}
           style={{
             marginTop: 6,
             background: "#a855f7",
@@ -511,7 +528,8 @@ export default function Tetris(_props: AppComponentProps) {
         </button>
 
         <div style={{ fontSize: 11, color: "rgba(230,237,243,0.55)", lineHeight: 1.55, marginTop: 4 }}>
-          {t("tetris.hint")}
+          <span className="block-desktop">{t("tetris.hint")}</span>
+          <span className="block-phone">{zh?"轻点旋转 · 左右滑移动 · 下划到底":"Tap to rotate · Swipe sideways · Swipe down to drop"}</span>
         </div>
       </div>
       </div>
@@ -533,7 +551,7 @@ function SidePill({ label, value }: { label: string; value: number }) {
 function NextPreview({ type }: { type: TetrominoKey }) {
   const { shape, color } = TETROMINOES[type];
   return (
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${shape.length}, 1fr)`, gap: 2, maxWidth: 88, marginInline: "auto" }}>
+    <div className="block-preview" style={{ display: "grid", gridTemplateColumns: `repeat(${shape.length}, 1fr)`, gap: 2, maxWidth: 88, marginInline: "auto" }}>
       {shape.flat().map((v, i) => (
         <div
           key={i}

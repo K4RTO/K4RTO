@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppComponentProps } from "@/apps/registry";
 import { GamePanel } from "@/components/shared/GamePanel";
 import { skins, useProgress } from "@/apps/arcade/progress";
@@ -340,7 +340,8 @@ export default function Minesweeper(_props: AppComponentProps) {
       </div>
       {/* Footer hint + best time */}
       <div className="flex items-center justify-between text-[11px] flex-shrink-0" style={{ color: "#000" }}>
-        <span>{t("minesweeper.hint")}</span>
+        <span className="mine-desktop">{t("minesweeper.hint")}</span>
+        <span className="mine-phone">{zh?"轻点探测 · 长按插旗 · 拖动大棋盘":"Tap to reveal · Hold to flag · Pan large boards"}</span>
         {!level && best !== null && (
           <span style={{ fontWeight: 600 }}>
             {t("minesweeper.best", { n: String(best) })}
@@ -432,6 +433,8 @@ function CellButton({ cell, size, label, onReveal, onFlag }: CellButtonProps) {
   //    before settling to gray; key change on `revealed` would restart the
   //    animation, but since the cell is the same React element, the class
   //    addition on toggle is enough — CSS animations run once per class apply.
+  const press = useRef<{x:number;y:number;time:number;id:number}|null>(null);
+  const handled = useRef(false);
   const className = !cell.revealed
     ? "ms-cell-up"
     : !cell.mine
@@ -456,8 +459,33 @@ function CellButton({ cell, size, label, onReveal, onFlag }: CellButtonProps) {
         e.preventDefault();
         (cells.children[y + dy]?.children[x + dx] as HTMLButtonElement | undefined)?.focus();
       }}
-      onClick={onReveal}
-      onContextMenu={(e) => { e.preventDefault(); onFlag(); }}
+      onPointerDown={e=>{
+        handled.current=false;
+        press.current=e.pointerType==="touch" && e.isPrimary
+          ? {x:e.clientX,y:e.clientY,time:e.timeStamp,id:e.pointerId} : null;
+      }}
+      onPointerMove={e=>{
+        const start=press.current;
+        if(start && Math.hypot(e.clientX-start.x,e.clientY-start.y)>9){
+          press.current=null;
+          handled.current=true;
+        }
+      }}
+      onPointerCancel={()=>{press.current=null;handled.current=true;}}
+      onPointerUp={e=>{
+        const start=press.current;
+        press.current=null;
+        if(start && start.id===e.pointerId && !handled.current && e.timeStamp-start.time>=410){
+          handled.current=true;
+          onFlag();
+        }
+      }}
+      onClick={e=>{if(!handled.current || e.detail===0) onReveal();}}
+      onContextMenu={e=>{
+        e.preventDefault();
+        if(!handled.current) onFlag();
+        handled.current=true;
+      }}
       className={cell.rock ? undefined : className}
       style={{
         width: size,

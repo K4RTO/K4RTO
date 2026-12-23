@@ -412,7 +412,7 @@ export default function Terminal({ windowId, processId: _pid, meta }: AppCompone
       style={{ background: "linear-gradient(140deg, #0a1e25ed, #0c0f1cea)", color: COLORS.text, animation: "fadeIn 0.2s ease" }}
       onClick={() => { if (!window.getSelection()?.toString()) inputRef.current?.focus(); }}
     >
-      <div className="flex items-center gap-2 border-b border-white/10 px-5 py-2 text-xs text-emerald-200">
+      <div className="terminal-tools flex items-center gap-2 border-b border-white/10 px-5 py-2 text-xs text-emerald-200">
         <ToolIcon name="terminal" /><span className="truncate">{shorten(cwd)}</span>
         <div className="ml-auto flex gap-3">
           {["help", "ls", "history", "sysinfo", "alias"].map(cmd => (

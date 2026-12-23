@@ -139,7 +139,7 @@ export default function TextEdit({ meta, windowId }: AppComponentProps) {
   }
 
   return (
-    <div className="flex flex-col h-full overflow-hidden" style={{ backgroundColor: "#1e1e1e", fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif", position: "relative", animation: "fadeIn 0.2s ease" }}>
+    <div className="text-workspace flex flex-col h-full overflow-hidden" style={{ backgroundColor: "#1e1e1e", fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif", position: "relative", animation: "fadeIn 0.2s ease" }}>
       {/* Toolbar */}
       <div className="app-tools flex items-center justify-between gap-3 px-4 flex-shrink-0" style={{ height: 48, backgroundColor: "#292e3b", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
         <div className="flex items-center gap-1">

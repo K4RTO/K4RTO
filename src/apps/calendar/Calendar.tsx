@@ -180,7 +180,7 @@ export default function Calendar({ windowId }: AppComponentProps) {
   }
   function newEvent() {
     selectDate(focus);
-    requestAnimationFrame(() => titleInputRef.current?.focus());
+    requestAnimationFrame(() => {titleInputRef.current?.focus();titleInputRef.current?.scrollIntoView({block:"nearest"});});
   }
   function moveMonth(offset: number) {
     const target = new Date(vy, vm + offset, 1);
@@ -231,7 +231,7 @@ export default function Calendar({ windowId }: AppComponentProps) {
 
   return (
     <div className="h-full flex flex-col overflow-hidden" style={{ backgroundColor: "rgba(24,25,35,.85)", color: "white", animation: "fadeIn 0.2s ease" }}>
-      <div className="flex flex-1 overflow-hidden">
+      <div className="calendar-split flex flex-1 overflow-hidden">
         {/* Sidebar */}
         <div className="flex-shrink-0 flex flex-col p-3 gap-3 overflow-y-auto" style={{ width: 190, backgroundColor: "rgba(96,91,124,.21)", borderRight: "1px solid rgba(255,255,255,0.08)" }}>
           {/* Mini header */}

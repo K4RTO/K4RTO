@@ -57,7 +57,7 @@ export default function Freeform() {
   const [start, setStart] = useState<number | null>(null);
   const [edit, setEdit] = useState<number | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const drag = useRef<{ index: number; last: Point; pointer: number } | null>(null);
+  const drag = useRef<{ index: number; last: Point; pointer: number; distance:number } | null>(null);
 
   useEffect(() => {
     try {
@@ -107,12 +107,13 @@ export default function Freeform() {
     }
     if (mode === "draw") setBoard({...board,lines:[...board.lines,[p]]});
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = {index,last:{x:e.clientX,y:e.clientY},pointer:e.pointerId};
+    drag.current = {index,distance:0,last:{x:e.clientX,y:e.clientY},pointer:e.pointerId};
   }
   function move(e: PointerEvent<HTMLCanvasElement>) {
     const action = drag.current;
     if (!action || action.pointer !== e.pointerId) return;
     const dx = e.clientX - action.last.x, dy = e.clientY - action.last.y;
+    action.distance+=Math.hypot(dx,dy);
     action.last = {x:e.clientX,y:e.clientY};
     if (mode === "draw") {
       const point = position(e);
@@ -161,6 +162,11 @@ export default function Freeform() {
     </nav>
     <div className="flex-1 min-h-0 relative overflow-hidden">
       <canvas ref={canvas} className="absolute inset-0 size-full touch-none" style={{cursor:mode==="move"?"grab":"crosshair",backgroundImage:"radial-gradient(#c7d2e3 1px,transparent 1px)",backgroundSize:"20px 20px",backgroundPosition:`${origin.x}px ${origin.y}px`}}
+        onPointerUp={e=>{
+          const current=drag.current;
+          if(mode==="move" && e.pointerType==="touch" && current?.pointer===e.pointerId &&
+            current.distance<6 && current.index>=0) setEdit(current.index);
+        }}
         onPointerDown={begin} onPointerMove={move} onLostPointerCapture={() => { drag.current=null; }}
         onDoubleClick={e => {
           if (mode !== "move") return;

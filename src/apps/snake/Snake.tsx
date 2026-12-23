@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import type { AppComponentProps } from "@/apps/registry";
-import { GamePanel } from "@/components/shared/GamePanel";
+import { DirectionPad, GamePanel } from "@/components/shared/GamePanel";
 import { skins, useProgress } from "@/apps/arcade/progress";
 import { useSystem, useT } from "@/contexts/SystemContext";
 
@@ -244,7 +244,8 @@ export default function Snake(_props: AppComponentProps) {
       </section>
       <div className="snake-stage">
       <div className="snake-field"
-        onTouchStart={e => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
+        onTouchCancel={()=>{touch.current=null;}}
+        onTouchStart={e => { touch.current = e.touches.length !== 1 ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
         onTouchEnd={e => {
           if (!touch.current) return;
           const dx = e.changedTouches[0].clientX - touch.current.x;
@@ -295,6 +296,7 @@ export default function Snake(_props: AppComponentProps) {
       </div>
       </div>
       <small>{t("snake.hint")}</small>
+      <DirectionPad move={turn} disabled={finished || status === "paused"} />
     </div>
   );
 }

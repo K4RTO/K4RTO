@@ -482,6 +482,7 @@ export default function Finder({ windowId }: AppComponentProps) {
     if (plan) launch(plan.appId, plan.meta);
   }, [navigateTo, launch, fs]);
 
+  const [locations,setLocations]=useState(false);
   const [sidebar, setSidebar] = useState(true);
   const [statusBar, setStatusBar] = useState(true);
   const [pathBar, setPathBar] = useState(true);
@@ -704,6 +705,10 @@ export default function Finder({ windowId }: AppComponentProps) {
     return {
       draggable:canCreate && file.type==="file" && editable(fs?.getEntry(file.fullPath)),
       onClick:(e:React.MouseEvent)=>{
+        if(e.currentTarget.closest("[data-phone]") && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+          if(e.detail<2) openFile(file);
+          return;
+        }
         if(e.shiftKey && selectedFile){
           const a=sortedFiles.findIndex(f=>f.name===selectedFile), b=sortedFiles.indexOf(file);
           setSelectedNames(sortedFiles.slice(Math.min(a,b),Math.max(a,b)+1).map(f=>f.name));
@@ -794,7 +799,7 @@ export default function Finder({ windowId }: AppComponentProps) {
     <div data-back={canGoBack} data-forward={canGoForward} data-selected-file={!!selectedFile}
       data-rename={canRename} data-copy={canCopy} data-duplicate={canCopy} data-paste={canPaste}
       data-path-bar={pathBar} data-preview={preview} data-can-preview={!specialView}
-      data-can-trash={!inTrash && files.some(f => f.name === selectedFile && !f.appId && !fs?.getEntry(f.fullPath)?.metadata?.readonly)} data-create={canCreate} data-sidebar={sidebar} data-status={statusBar} data-path={currentPath} className="finder-glass-app flex flex-col h-full" style={{ color: "rgba(255,255,255,0.86)", animation: "fadeIn 0.2s ease" }}>
+      data-can-trash={!inTrash && files.some(f => f.name === selectedFile && !f.appId && !fs?.getEntry(f.fullPath)?.metadata?.readonly)} data-create={canCreate} data-sidebar={sidebar} data-status={statusBar} data-path={currentPath} data-locations={locations} className="finder-glass-app flex flex-col h-full" style={{ color: "rgba(255,255,255,0.86)", animation: "fadeIn 0.2s ease" }}>
       <dialog className="app-reference app-picker" ref={recent} aria-label={t("finder.sidebar.recents")}>
         <form method="dialog"><button className="float-right px-2" aria-label={t("menu.file.closeWindow")}>×</button></form>
         <strong>{t("finder.sidebar.recents")}</strong>
@@ -815,6 +820,9 @@ export default function Finder({ windowId }: AppComponentProps) {
         <button className="px-2" aria-label={t("menu.file.newTab")} onClick={() => switchTab(tabs.length)}>+</button>
       </div>}
       {/* ── Toolbar ── */}
+      <button className="location-toggle" aria-expanded={locations} onClick={()=>{setSidebar(true);setLocations(!locations);}}>
+        {locations ? (zh?"‹ 文件":"‹ Files") : (zh?"位置 ▾":"Locations ▾")}
+      </button>
       <div className="finder-toolbar-glass flex items-center gap-2 px-5 h-[52px] flex-shrink-0 select-none">
         {/* Back / Forward */}
         <div className="flex items-center gap-0.5 mr-1">
@@ -1005,7 +1013,7 @@ export default function Finder({ windowId }: AppComponentProps) {
               {section.items.map(item => {
                 const isActive = selected === item.id;
                 return (
-                  <button key={item.id} disabled={["shared","icloud","airdrop","network"].includes(item.id)} onClick={() => handleSidebarSelect(item.id)}
+                  <button key={item.id} disabled={["shared","icloud","airdrop","network"].includes(item.id)} onClick={() => {setLocations(false);handleSidebarSelect(item.id);}}
                     className="w-full flex items-center gap-2 text-[13px] text-left"
                     style={{
                       padding: "7px 10px",
@@ -1040,7 +1048,7 @@ export default function Finder({ windowId }: AppComponentProps) {
                   <button key={path} onClick={()=>navigateTo(path)} className="block w-full truncate rounded-lg p-2 text-left hover:bg-white/10">{path.split("/").pop() || "Macintosh HD"}</button>)}
               </div>}
               <div className={viewMode === "gallery" ? "flex shrink-0 gap-2 overflow-auto p-3" : "w-1/3 shrink-0 overflow-auto border-r border-white/10 p-2"}>
-                {sortedFiles.map(file => <button key={file.name} aria-pressed={selectedNames.includes(file.name)} className="block min-w-24 max-w-full truncate rounded-lg p-2 text-left hover:bg-white/10 aria-pressed:bg-blue-600" {...fileProps(file)} onDoubleClick={()=>openFile(file)} onContextMenu={e=>openCtxMenu(e,file)}>{file.name}{tagLabel(file)}</button>)}
+                {sortedFiles.map(file => <button key={file.name} aria-pressed={selectedNames.includes(file.name)} className="block min-w-24 max-w-full truncate rounded-lg p-2 text-left hover:bg-white/10 aria-pressed:bg-blue-600" {...fileProps(file)} onDoubleClick={e=>{if(!e.currentTarget.closest("[data-phone]")) openFile(file);}} onContextMenu={e=>openCtxMenu(e,file)}>{file.name}{tagLabel(file)}</button>)}
               </div>
               {(() => {
                 const file = selection ?? sortedFiles[0];
@@ -1082,7 +1090,7 @@ export default function Finder({ windowId }: AppComponentProps) {
                   return (
                     <div key={file.name}
                       {...fileProps(file)}
-                      onDoubleClick={() => openFile(file)}
+                      onDoubleClick={e=>{if(!e.currentTarget.closest("[data-phone]")) openFile(file);}}
                       onContextMenu={e => openCtxMenu(e, file)}
                       className="finder-row flex items-center h-[34px] text-[13px] cursor-default select-none"
                       style={{
@@ -1135,7 +1143,7 @@ export default function Finder({ windowId }: AppComponentProps) {
                   {sortedFiles.map(file => (
                     <div key={file.name}
                       {...fileProps(file)}
-                      onDoubleClick={() => openFile(file)}
+                      onDoubleClick={e=>{if(!e.currentTarget.closest("[data-phone]")) openFile(file);}}
                       onContextMenu={e => openCtxMenu(e, file)}
                       className="flex min-w-0 flex-col items-center gap-2 p-2 rounded-xl cursor-default"
                       style={{ backgroundColor: selectedNames.includes(file.name) ? "rgba(0, 96, 220, 0.92)" : "transparent" }}>

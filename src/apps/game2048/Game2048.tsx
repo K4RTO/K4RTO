@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWindowManager } from "@/contexts/WindowManagerContext";
 import type { AppComponentProps } from "@/apps/registry";
-import { GamePanel } from "@/components/shared/GamePanel";
+import { DirectionPad, GamePanel } from "@/components/shared/GamePanel";
 import { skins, useProgress } from "@/apps/arcade/progress";
 import { useSystem, useT } from "@/contexts/SystemContext";
 
@@ -325,7 +325,7 @@ export default function Game2048(_props: AppComponentProps) {
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const onTouchStart = useCallback((e: React.TouchEvent) => {
     const t0 = e.touches[0];
-    touchStartRef.current = { x: t0.clientX, y: t0.clientY };
+    touchStartRef.current = e.touches.length !== 1 ? null : { x: t0.clientX, y: t0.clientY };
   }, []);
   const onTouchEnd = useCallback((e: React.TouchEvent) => {
     const start = touchStartRef.current;
@@ -386,6 +386,8 @@ export default function Game2048(_props: AppComponentProps) {
       {/* Grid */}
       <div className="flex-1 min-h-0 flex items-center justify-center" style={{ containerType: "size" }}>
         <div
+          className="number-board"
+          onTouchCancel={()=>{touchStartRef.current=null;}}
           onTouchStart={onTouchStart}
           onTouchEnd={onTouchEnd}
           style={{
@@ -457,6 +459,7 @@ export default function Game2048(_props: AppComponentProps) {
           )}
         </div>
       </div>
+      <DirectionPad move={apply} disabled={status !== "playing"}/>
     </div>
   );
 }

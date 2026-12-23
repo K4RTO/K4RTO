@@ -152,7 +152,7 @@ export default function VSCode({ windowId }: AppComponentProps) {
   const [remoteStatus,setRemoteStatus]=useState("");
   const request=useRef<AbortController|null>(null);
   useEffect(()=>()=>request.current?.abort(),[]);
-  async function loadRemote(){
+  async function loadRemote(phone:boolean){
     if(!/^[\w-]+\/[\w.-]+(?:\/[\w.-]+)*$/.test(repo)||repo.split("/").some(p=>p==="."||p==="..")) {
       setRemoteStatus(zh?"输入 用户/仓库/文件":"Enter owner/repo/file");
       return;
@@ -171,6 +171,7 @@ export default function VSCode({ windowId }: AppComponentProps) {
       if(!controller.signal.aborted) {
         setRemote({name:path.at(-1)||"README.md",code});
         setRemoteStatus("");
+        if(phone) setSidebarOpen(false);
       }
     } catch(err) {
       if(!controller.signal.aborted) setRemoteStatus((zh?"无法读取 ":"Cannot open ")+String(err));
@@ -357,7 +358,7 @@ export default function VSCode({ windowId }: AppComponentProps) {
       )}
       {/* Activity Bar */}
       <div
-        className="flex flex-col items-center pt-2 gap-5 flex-shrink-0"
+        className="code-activities flex flex-col items-center pt-2 gap-5 flex-shrink-0"
         style={{ width: 48, backgroundColor: "#333333", borderRight: "1px solid rgba(255,255,255,0.08)" }}
       >
         {(
@@ -386,7 +387,7 @@ export default function VSCode({ windowId }: AppComponentProps) {
       {/* Sidebar */}
       {sidebarOpen && (
         <div
-          className="flex flex-col flex-shrink-0 overflow-hidden"
+          className="code-sidebar flex flex-col flex-shrink-0 overflow-hidden"
           style={{ width: 200, backgroundColor: "#192134", borderRight: "1px solid rgba(255,255,255,0.07)" }}
         >
           {/* Sidebar header */}
@@ -402,7 +403,7 @@ export default function VSCode({ windowId }: AppComponentProps) {
           {activeTab === "git" ? (
             <div className="space-y-2 p-3 text-xs text-white/80">
               <input className="w-full rounded bg-white/10 p-1" aria-label="GitHub owner/repo/file" value={repo} onChange={e=>setRepo(e.target.value)} />
-              <button className="rounded bg-blue-700 p-1" onClick={loadRemote}>{zh?"查看 GitHub 文件":"View GitHub file"}</button>
+              <button className="rounded bg-blue-700 p-1" onClick={e=>loadRemote(!!e.currentTarget.closest("[data-phone]"))}>{zh?"查看 GitHub 文件":"View GitHub file"}</button>
               <p>{zh?"用户/仓库[/文件] · 默认 README":"owner/repo[/file] · defaults to README"}</p>
               <p role="status">{remoteStatus}</p>
             <a className="code-source" href="https://github.com/K4RTO/K4RTO" target="_blank" rel="noopener noreferrer">
@@ -425,7 +426,7 @@ export default function VSCode({ windowId }: AppComponentProps) {
             {!collapsed && visibleFiles.map(f => (
               <button
                 key={f.path}
-                onClick={() => openSidebarFile(f.path, f.name)}
+                onClick={e => {openSidebarFile(f.path, f.name);if(e.currentTarget.closest("[data-phone]")) setSidebarOpen(false);}}
                 className="w-full flex items-center gap-2 px-4 py-2 text-left text-[12px]"
                 style={{
                   color: f.name === currentFileName ? "#ffffff" : "rgba(255,255,255,0.65)",
@@ -448,7 +449,7 @@ export default function VSCode({ windowId }: AppComponentProps) {
       )}
 
       {/* Editor + Status Bar */}
-      <div className="flex flex-col flex-1 overflow-hidden">
+      <div className="code-body flex flex-col flex-1 overflow-hidden">
         {/* Tab bar — w-full guarantees the bar fills the editor area's width so
             the Edit/Preview button's `ml-auto` actually has room to push against
             (without w-full, the bar collapses to content width and the button

@@ -6,6 +6,18 @@ import { useAppMenuListener } from "@/lib/menubar/appMenu";
 import { ContextMenu } from "./ContextMenu";
 import { type Game, recordRound, skins, stages, takeStage, useProgress } from "@/apps/arcade/progress";
 
+type Direction = "left" | "up" | "down" | "right";
+
+export function DirectionPad({move,disabled}:{move:(dir:Direction)=>void; disabled:boolean}) {
+  const zh = useSystem().lang === "zh";
+  const directions = ["left","up","down","right"] as const;
+  return <div className="direction-pad">
+    {directions.map((dir,i)=><button key={dir} data-direction={dir} disabled={disabled}
+      aria-label={zh ? ["向左","向上","向下","向右"][i] : dir}
+      onClick={()=>move(dir)}>{["←","↑","↓","→"][i]}</button>)}
+  </div>;
+}
+
 type GamePanelProps = {
   appId: Game;
   level: number;

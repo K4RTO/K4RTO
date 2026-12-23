@@ -276,6 +276,7 @@ export default function Notes({ windowId }: AppComponentProps) {
   // to either start typing a new note or pick one from the (initially empty) list.
   const trashDialog = useRef<HTMLDialogElement>(null);
   const [deleted,setDeleted] = useState<Note[]>([]);
+  const [panel,setPanel] = useState(1);
   const [selId, setSelId] = useState<string | null>(null);
   // Ref passed to RichEditor so the FormatToolbar can run execCommand against
   // the right element. Reset implicitly when the editor remounts (note switch).
@@ -351,6 +352,7 @@ export default function Notes({ windowId }: AppComponentProps) {
     setTagFilter(null);
     setNotes(prev => [n, ...prev]);
     setSelId(n.id);
+    setPanel(2);
     persist(n);
   }, [persist, t, lang]);
   const createNote = () => insertNote();
@@ -466,8 +468,13 @@ export default function Notes({ windowId }: AppComponentProps) {
   const normal = { color: "rgba(255,255,255,0.85)" } as React.CSSProperties;
 
   return (
-    <div data-can-duplicate={!!sel} data-can-delete={!!sel && !sel.pinned} className="notes-workspace flex h-full overflow-hidden" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif", animation: "fadeIn 0.2s ease" }}>
+    <div data-note-panel={panel} data-can-duplicate={!!sel} data-can-delete={!!sel && !sel.pinned} className="notes-workspace flex h-full overflow-hidden" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif", animation: "fadeIn 0.2s ease" }}>
       {/* Sidebar */}
+      <nav className="note-tabs">
+        {(lang==="zh"?["文件夹","笔记","编辑器"]:["Folders","Notes","Editor"]).map((label,i)=>
+          <button key={i} onClick={()=>setPanel(i)} aria-pressed={panel===i}>{label}</button>)}
+        <button onClick={createNote} aria-label={t("notes.newNote")}>＋</button>
+      </nav>
       <div className="flex-shrink-0 flex flex-col overflow-y-auto" style={{ width: 155, backgroundColor: "rgba(32,27,22,.62)" }}>
         <div className="pt-3 pb-2">
           <div className="px-4 pt-2 pb-1" style={{ ...dim, fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>{t("notes.iCloud")}</div>
@@ -485,7 +492,7 @@ export default function Notes({ windowId }: AppComponentProps) {
           </dialog>
           {[{ key: "notes-item", label: t("notes.notes"), id: "notes" }, { key: "deleted-item", label: t("notes.recentlyDeleted"), id: "deleted" }].map(item => (
             <button key={item.key}
-              onClick={() => { if(item.id==="deleted"){trashDialog.current?.showModal();return;} setLocalOnly(false); setNoteQuery(""); setTagFilter(null); setSelId(notes[0]?.id ?? null); }}
+              onClick={() => { if(item.id==="deleted"){trashDialog.current?.showModal();return;} setPanel(1); setLocalOnly(false); setNoteQuery(""); setTagFilter(null); setSelId(notes[0]?.id ?? null); }}
               className="w-full flex items-center gap-2 py-2 text-left rounded-lg disabled:opacity-50"
               style={{ ...normal, fontSize: 13, paddingLeft: 16, paddingRight: 8, backgroundColor: item.id === "notes" && !localOnly ? "rgba(255,198,47,0.22)" : "transparent", width: "calc(100% - 24px)", margin: "1px 12px" }}>
               <ToolIcon name="folder" />{item.label}
@@ -493,7 +500,7 @@ export default function Notes({ windowId }: AppComponentProps) {
           ))}
           <div className="h-px my-2 mx-4" style={{ backgroundColor: "rgba(255,255,255,0.07)" }} />
           <div className="px-4 pt-1 pb-1" style={{ ...dim, fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>{t("notes.onMyMac")}</div>
-          <button onClick={() => { setLocalOnly(true); setNoteQuery(""); setTagFilter(null); setSelId(notes.find(n => !n.pinned)?.id ?? null); }} className="w-full flex items-center gap-2 py-1.5 text-left rounded"
+          <button onClick={() => { setPanel(1); setLocalOnly(true); setNoteQuery(""); setTagFilter(null); setSelId(notes.find(n => !n.pinned)?.id ?? null); }} className="w-full flex items-center gap-2 py-1.5 text-left rounded"
             style={{ ...normal, fontSize: 13, paddingLeft: 16, paddingRight: 8, backgroundColor: localOnly ? "rgba(255,198,47,.22)" : "transparent", width: "calc(100% - 24px)", margin: "1px 12px" }}>
             {t("notes.allMyMac")} <span className="ml-auto opacity-60">{notes.filter(n => !n.pinned).length}</span>
           </button>
@@ -567,7 +574,7 @@ export default function Notes({ windowId }: AppComponentProps) {
             const title = readLang(note.title, lang);
             const content = readLang(note.content, lang);
             return (
-              <button key={note.id} onClick={() => setSelId(note.id)} className="w-full text-left px-4 py-2"
+              <button key={note.id} onClick={() => {setSelId(note.id);setPanel(2);}} className="w-full text-left px-4 py-2"
                 style={{ backgroundColor: note.id === selId ? "rgba(255,255,255,0.08)" : "transparent", borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
                 <div className="flex items-baseline justify-between gap-1">
                   <span className="truncate" style={{ ...normal, fontSize: 13, fontWeight: 600 }}>

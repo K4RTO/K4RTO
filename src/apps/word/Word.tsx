@@ -198,7 +198,7 @@ export default function Word({ windowId }: AppComponentProps) {
 
   return (
     <div
-      data-can-print={!!content.trim()} className="flex flex-col h-full overflow-hidden"
+      data-can-print={!!content.trim()} className="word-sheet flex flex-col h-full overflow-hidden"
       style={{ backgroundColor: "#f0f0f0", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}
     >
       {/* Title bar supplement */}

@@ -269,7 +269,7 @@ export default function Clock({ windowId }: AppComponentProps) {
       )}
       {view === "world" && (
       <div
-        className="grid p-4 gap-3"
+        className="clock-cities grid p-4 gap-3"
         style={{ gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))" }}
       >
         <svg role="img" aria-label={zh?"世界时区示意图":"World time zones"} viewBox="0 0 360 155" className="col-span-full h-40 w-full rounded-xl bg-slate-900">
