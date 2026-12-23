@@ -36,7 +36,7 @@ export function forestAtlas() {
         const light=Math.round(38+random()*67+sign*19+(1-y/base)*52);
         const snow=Math.round(255*Math.min(1,.12+.54*(1-y/base)+.4*Math.abs(length)/width));
         ctx.strokeStyle = `rgb(0,${light},${snow})`;
-        ctx.lineWidth = 1.2+random()*2;
+        ctx.lineWidth = 1.55+random()*2+.35*(1-y/base);
         ctx.beginPath();
         ctx.moveTo(center,start);
         ctx.lineTo(center+length,start+drop);

@@ -62,7 +62,8 @@ export function visibleTrees(roots:Float32Array,out:Float32Array,z:number,aspect
     let d=roots[i+2]-camera;
     if (d<0) d+=120;
     if (d>=range || d>=roots[i+3]*16) continue;
-    const margin=roots[i+4]*1.6;
+    // Include trunk lean and peak wind displacement at the viewport edge.
+    const margin=roots[i+4]*1.6+Math.abs(roots[i+5])+roots[i+3]*.035;
     if (Math.abs(roots[i])>aspect*(d+margin)*.5+margin ||
         roots[i+1]+roots[i+3]*1.04<-.72*(d+margin)) continue;
     for (let j=0;j<7;j++) out[n+j]=roots[i+j];

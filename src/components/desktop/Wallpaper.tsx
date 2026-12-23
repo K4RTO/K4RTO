@@ -107,13 +107,16 @@ export function Wallpaper() {
   useEffect(() => {
     const layer = tide.current;
     if (!layer || simple) return;
-    let frame = 0;
+    let frame = 0, clientX = 0, clientY = 0;
     function follow(event: PointerEvent) {
-      if (frame || event.pointerType !== "mouse") return;
+      if (event.pointerType !== "mouse") return;
+      clientX = event.clientX;
+      clientY = event.clientY;
+      if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        const x = (event.clientX / innerWidth - .5) * 32;
-        const y = (event.clientY / innerHeight - .5) * 22;
+        const x = (clientX / innerWidth - .5) * 32;
+        const y = (clientY / innerHeight - .5) * 22;
         layer!.style.translate = `${x}px ${y}px`;
       });
     }

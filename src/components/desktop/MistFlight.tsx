@@ -236,7 +236,7 @@ uniform vec3 sunRay;
 ${tide}
 ${windField}
 flat out float species;
-flat out float treeSwitch;
+flat out vec4 crownFrame;
 uniform float cameraZ;
 uniform float cameraX;
 uniform bool solid;
@@ -256,8 +256,6 @@ void main() {
   lighting = 0.;
   woodAxis = vec2(0.);
   float tint = solid ? shape.z : crown.z;
-  // Both representations carry the same per-tree tint and root depth.
-  treeSwitch=.14+.72*fract(tint*137.31);
   species = tint<.70 ? 0. : tint<.88 ? 1. : 2.;
   if (solid) {
     depth = root.z;
@@ -327,7 +325,9 @@ void main() {
     }
   }
   float limit = min(detailRange,height*16.);
-  blend = 1.-smoothstep(.67,1.,depth/max(.001,limit));
+  blend = 1.-smoothstep(.54,1.,depth/max(.001,limit));
+  float baseY = solid ? root.y : position.y-height*crown.y;
+  crownFrame=vec4(baseY,depth,1./max(.001,height),tint*127.);
   float d = solid ? p.z : depth;
   // Instanced roots arrive in camera space; anchor noise and shadows to the terrain.
   track = solid ? p.z+cameraZ : p.z;
@@ -345,7 +345,7 @@ in float blend;
 in float lighting;
 in vec2 woodAxis;
 flat in float species;
-flat in float treeSwitch;
+flat in vec4 crownFrame;
 uniform int mode;
 uniform float phase;
 uniform sampler2D landNoise;
@@ -465,8 +465,15 @@ void main() {
   float snowLoad = 0.;
   // Complementary coverage avoids a hard silhouette swap or a second blend pass.
   if (tree.z>0. && !plant) {
-    float threshold = mode==3 ? treeSwitch : fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-    if ((tree.z>1.5) != (threshold<blend)) discard;
+    bool mesh = blend>=1.;
+    if (blend>0. && blend<1.) {
+      // Project both surfaces onto the root plane so branch depth cannot split the mask.
+      float h=clamp((y*crownFrame.y/d-crownFrame.x)*crownFrame.z,0.,1.);
+      float seed=crownFrame.w;
+      float threshold = .10+.80*h+.075*sin(23.*h+seed);
+      mesh = threshold<blend;
+    }
+    if ((tree.z>1.5) != mesh) discard;
   }
   if (plant) {
     float h=tree.y, side=abs(tree.x)/max(.01,sqrt(lighting));
@@ -512,7 +519,9 @@ void main() {
       float firTip = .045+1.18*(1.-tree.y);
       if (abs(tree.x)>mix(1.,firTip,smoothstep(8.,23.,d))) discard;
     }
-    if (fir.a < mix(.44,.21,smoothstep(10.,56.,d))) discard;
+    // Preserve thin branches when a small crown spans only a few texels.
+    float small=smoothstep(12.,48.,d*crownFrame.z);
+    if (fir.a < mix(.40,.18,small)) discard;
     bark = fir.r>.55;
     snowLoad=fir.b;
     light = .05+.21*tree.y+.13*tree.x+.63*fir.g+.10*grain+.19*(tree.z-.7);
@@ -560,7 +569,7 @@ void main() {
           vec3(.026,.025,.022)*drift*(.52+shade)+vec3(.16,.13,.105)*glint,snow);
       }
       if (tree.z>0.) {
-        float frost=smoothstep(.28,.84,snowLoad+.19*detail+.13*light);
+        float frost=smoothstep(.28,.84,snowLoad+.19*detail+.13*light-.09*shadow+.045*grain);
         vec3 needles=vec3(.095,.155,.205)*(.64+light);
         vec3 powder=mix(vec3(.40,.49,.65),vec3(.97,.82,.76),clamp(light-.35*shadow,0.,1.));
         surface=mix(needles,powder,.78*frost);
@@ -584,6 +593,7 @@ void main() {
       float fresnel=pow(1.-clamp(dot(-normalize(world),n),0.,1.),5.);
       vec3 sky=vec3(.09,.23,.34)+vec3(.054,.39,.26)*pow(arc,4.);
       sky+=vec3(.066,.081,.21)*arc*arc*(.5+.5*cos(3.*curtain-4.*phase));
+      sky*=1.+(.18*grain+.12*detail)*arc;
       surface=mix(vec3(.025,.085,.145),sky,(.40+.53*fresnel)*(1.-.87*cover))+ripple*.31;
     } else if (mode==2) {
       surface = mix(vec3(.20,.18,.16),vec3(.65,.53,.35),shade);
@@ -597,7 +607,7 @@ void main() {
         vec3 face=normalize(normal+vec3(.16*detail,.075*strata,.09*grain));
         float flash=pow(max(0.,dot(reflect(normalize(world),face),normalize(sunRay))),mix(10.,32.,wet));
         vec3 rock=vec3(.38,.34,.31)*(.44+.61*shade+.17*grain-.22*cleft+.066*strata);
-        rock=rock*(1.-wet*.48)+wet*vec3(.63,.68,.72)*(.08+.62*flash);
+        rock=rock*(1.-wet*.48)+wet*vec3(.63,.68,.72)*(.08+.72*flash*(1.-.65*cleft));
         surface=mix(rock,surface,smoothstep(.46,1.72,elevation+.25*detail));
       }
     } else {
@@ -638,7 +648,7 @@ void main() {
   }
   vec3 forest = mix(vec3(.044,.091,.16), vec3(.24,.335,.44),light);
   if (bark) forest = wood*.64+vec3(.016,.026,.047);
-  else if (tree.z>0.) forest = forest*tint+vec3(.165,.195,.202)*edgeLight;
+  else if (tree.z>0.) forest = forest*tint+mix(vec3(.22,.20,.17),vec3(.10,.14,.19),shadow)*edgeLight;
   forest = mix(forest,vec3(.56,.62,.71),.07*smoothstep(-12.,-5.,y));
   forest=mistLight(forest,point,wind);
   float roll=sin(.32*x+3.*t-6.*phase+.6*patchNoise);
@@ -686,6 +696,8 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
   const trees = createFirs(gl,roots);
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D,firs);
+  // Keep at least four texels per species on the most distant ridge.
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAX_LEVEL,5);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
@@ -722,6 +734,7 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
   const detailRange = gl.getUniformLocation(program,"detailRange");
   const plantRange = gl.getUniformLocation(program,"plantRange");
   const mobile = matchMedia("(pointer: coarse)");
+  let canopyScale=1, previousMs=-1;
   return {
     draw(ms: number, scale:number) {
       gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
@@ -730,13 +743,17 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
       // Narrow views see fewer trees, but the alpine valley floor sits farther below.
       const narrow = Math.max(0,Math.min(1,(1.2-ratio)/.7));
       const reach = (mobile.matches ? 14 : 17)+(mode===1 ? 3 : 0);
-      const range = trees ? Math.min(21,reach+5*narrow)*scale : 0;
+      // Ease quality changes without ever expanding the CPU and GPU ranges separately.
+      const step=previousMs<0 ? 1 : Math.min(.012,Math.max(0,ms-previousMs)*.00012);
+      previousMs=ms;
+      canopyScale+=Math.max(-step,Math.min(step,scale-canopyScale));
+      const range = trees ? Math.min(21,reach+5*narrow)*canopyScale : 0;
       material?.update();
       gl.uniform1i(steps,fogSteps(mobile.matches,scale));
       gl.uniform1f(flutter,mobile.matches || scale<1 ? 0 : 1);
       gl.uniform1f(aspect,ratio);
       gl.uniform1f(detailRange,range);
-      gl.uniform1f(plantRange,(mobile.matches ? 20 : 26)*scale*scale);
+      gl.uniform1f(plantRange,(mobile.matches ? 20 : 26)*canopyScale*canopyScale);
       gl.uniform1i(solid,0);
       const z = travel(ms);
       gl.uniform1f(cameraZ,z);

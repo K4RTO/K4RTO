@@ -654,7 +654,8 @@ html, body {
 }
 .tide > :is(div,span) {
   background: radial-gradient(ellipse 81% 91% at 92% 115%, #0c104a 39%, #243add 61%, #257bff 70%, #77faff 75.8%, #bcfffd 76%, #dcffff 76.27%, #628eff 76.52%, #4389ffa8 77%, #7dc8ff50 79%, transparent 85%);
-  animation-duration: 17s;
+  animation-duration: 19s;
+  animation-direction: alternate-reverse;
   animation-delay: -11s;
 }
 .tide::after {
@@ -1357,7 +1358,7 @@ html[data-reduce-motion=true] :is(.launch-surface,.mission-surface,.launch-surfa
 .wall-sample[data-sample=silver] {background:linear-gradient(125deg,#f5f2f0,#c8d8eb)!important}
 @keyframes silk-drift {
   from {transform:translate3d(-4%,-3%,0) rotate(-6deg) scale(1.02)}
-  to {transform:translate3d(4%,5%,0) rotate(5deg) scale(1.13)}
+  to {transform:translate3d(4%,4%,0) rotate(4deg) scale(1.09)}
 }
 @keyframes sample-sail {to {transform:scale(1.16) translate3d(-1%,2%,0)}}
 .wall-grid button:not(:hover):not(:focus-visible) .wall-sample :is(.sample-depth,.silk-fold,.tide *),

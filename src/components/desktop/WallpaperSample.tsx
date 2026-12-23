@@ -5,7 +5,8 @@ import { isFlight, WALLPAPER_PRESETS } from "./wallpapers";
 // Each path is rasterized once as a layer. Only its transform changes per frame.
 function fold(path: string, colors: string[], axis: string) {
   const stops = colors.map((color,i) => `<stop offset="${i/(colors.length-1)}" stop-color="#${color}"/>`).join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" preserveAspectRatio="none"><defs><linearGradient id="g" x1="0" y1="0" ${axis}>${stops}</linearGradient></defs><path d="${path}" fill="url(#g)" stroke="#ffffff" stroke-opacity=".36" stroke-width=".85"/></svg>`;
+  const edge = '<linearGradient id="edge" stop-color="white"><stop stop-color="white" stop-opacity=".08"/><stop offset=".46" stop-color="white" stop-opacity=".62"/><stop offset="1" stop-color="white" stop-opacity=".12"/></linearGradient>';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" preserveAspectRatio="none"><defs><linearGradient id="g" x1="0" y1="0" ${axis}>${stops}</linearGradient>${edge}</defs><path d="${path}" fill="url(#g)" stroke="url(#edge)" stroke-width=".85"/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 

@@ -43,7 +43,7 @@ vec3 seaLight(vec3 p,float depth,float t,float detail,float grain) {
   vec3 water=mix(deep,sky,.085+.67*fresnel)+.052*ripples+.04*chop;
   // Low sun over the open, western horizon, with a broad aureole and narrow glints.
   float lobe=max(0.,dot(reflected,normalize(sunRay)));
-  water+=vec3(1.,.82,.53)*(.18*pow(lobe,22.)+.89*pow(lobe,315.));
+  water+=vec3(1.,.82,.53)*(.18*pow(lobe,22.)+(.85+.23*chop)*pow(lobe,315.));
   float lace=texture(landNoise,uv*vec2(5.,6.)+vec2(.006*sin(a),.003*cos(a))).r;
   float swash=tideHeight(p.x,t,depth)+depth;
   float breaker=smoothstep(.50,.99,crest+.29*detail)*shoal;
