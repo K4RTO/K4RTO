@@ -12,41 +12,112 @@ import { ContextMenu, type MenuItem as CtxMenuItem } from "@/components/shared/C
 const TRASH_DIR = "/Users/guest/.Trash";
 const DOWNLOADS_DIR = "/Users/guest/Downloads";
 
-// --- Dock Magnification Hook ---
-function useDockMagnification(baseSize: number, maxSize: number, range: number) {
-  const dockRef = useRef<HTMLDivElement>(null);
-  const [scales, setScales] = useState<number[]>([]);
-  const [isHovering, setIsHovering] = useState(false);
+// Work in untransformed strip coordinates. Include separators so they move
+// with their neighbours, but never magnify them.
+function dockOffsets(centers: (number | null)[], x: number) {
+  const widths = centers.map(center => {
+    if (center === null) return 0;
+    const distance = Math.abs(center - x);
+    return distance >= MAG_RANGE ? 0 :
+      (MAX_SIZE - BASE_SIZE) * Math.cos(distance / MAG_RANGE * Math.PI / 2);
+  });
+  const extra = widths.reduce((sum, width) => sum + width, 0);
+  let edge = -extra / 2;
+  const offsets = widths.map(width => {
+    const shift = Math.round((edge + width / 2) * 1000) / 1000;
+    edge += width;
+    return { shift, width };
+  });
+  return { extra, offsets };
+}
 
-  const onMouseMove = useCallback(
-    (e: React.MouseEvent) => {
-      if (!dockRef.current || dockRef.current.hasAttribute("data-scroll") ||
-          window.matchMedia("(prefers-reduced-motion: reduce), (hover: none)").matches) return;
-      const items = dockRef.current.querySelectorAll("[data-dock-item]");
-      const newScales: number[] = [];
-      items.forEach((item) => {
-        const rect = item.getBoundingClientRect();
-        const itemCenter = rect.left + rect.width / 2;
-        const dist = Math.abs(e.clientX - itemCenter);
-        if (dist > range) {
-          newScales.push(1);
-        } else {
-          const scale = 1 + (maxSize / baseSize - 1) * Math.cos((dist / range) * (Math.PI / 2));
-          newScales.push(scale);
+function useDockMagnification(magnify: boolean, reduced: boolean, scrolling: boolean, count: number) {
+  const dockRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const dock = dockRef.current!;
+    const strip = dock.querySelector<HTMLElement>(".dock-strip")!;
+    const glass = dock.querySelector<HTMLElement>(".dock-glass")!;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce), (hover: none)");
+    if (reduced) return;
+    let frame = 0;
+    let pointer = 0;
+    let hovered: HTMLElement | null = null;
+    let slots: HTMLElement[] = [];
+    let centers: (number | null)[] = [];
+    let left = 0, width = 0;
+
+    function reset() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      glass.style.removeProperty("transform");
+      slots.forEach(slot => {
+        slot.style.removeProperty("transform");
+        slot.style.removeProperty("--dock-scale");
+        slot.style.removeProperty("--lift");
+      });
+      slots = [];
+      hovered = null;
+    }
+
+    function shine(item: HTMLElement, fraction: number) {
+      item.style.setProperty("--tilt", (fraction - .5) * 18 + "deg");
+      item.style.setProperty("--shine-x", fraction * 100 + "%");
+    }
+    function draw() {
+      frame = 0;
+      if (scrolling || !magnify) {
+        if (hovered) {
+          const rect = hovered.getBoundingClientRect();
+          shine(hovered, (pointer - rect.left) / rect.width);
+        }
+        return;
+      }
+      if (!slots.length) {
+        const rect = strip.getBoundingClientRect();
+        left = rect.left;
+        width = rect.width;
+        slots = Array.from(strip.children) as HTMLElement[];
+        centers = slots.map(slot => slot.hasAttribute("data-divider") ? null :
+          slot.offsetLeft + slot.offsetWidth / 2);
+      }
+      const x = pointer - left;
+      const { extra, offsets } = dockOffsets(centers, x);
+      const stretch = extra ? `scaleX(${1 + extra / width})` : "";
+      if (glass.style.transform !== stretch) glass.style.transform = stretch;
+      slots.forEach((slot, i) => {
+        const { shift, width: growth } = offsets[i];
+        const move = shift ? `translateX(${shift}px)` : "";
+        if (slot.style.transform !== move) slot.style.transform = move;
+        const lift = growth ? growth + "px" : "";
+        if (slot.style.getPropertyValue("--lift") !== lift) {
+          slot.style.setProperty("--lift", lift);
+          slot.style.setProperty("--dock-scale", growth ? String(1 + growth / BASE_SIZE) : "");
+        }
+        if (hovered && slot.contains(hovered)) {
+          const fraction = .5 + (x - centers[i]! - shift) / (BASE_SIZE + growth);
+          shine(hovered, fraction);
         }
       });
-      setScales(newScales);
-    },
-    [baseSize, maxSize, range]
-  );
-
-  const onMouseEnter = useCallback(() => setIsHovering(true), []);
-  const onMouseLeave = useCallback(() => {
-    setIsHovering(false);
-    setScales([]);
-  }, []);
-
-  return { dockRef, scales, isHovering, onMouseMove, onMouseEnter, onMouseLeave };
+    }
+    function move(event: MouseEvent) {
+      if (media.matches) return;
+      pointer = event.clientX;
+      hovered = (event.target as Element).closest("[data-dock-item]");
+      if (!frame) frame = requestAnimationFrame(draw);
+    }
+    dock.addEventListener("mousemove", move);
+    dock.addEventListener("mouseleave", reset);
+    window.addEventListener("resize", reset);
+    media.addEventListener("change", reset);
+    return () => {
+      reset();
+      dock.removeEventListener("mousemove", move);
+      dock.removeEventListener("mouseleave", reset);
+      window.removeEventListener("resize", reset);
+      media.removeEventListener("change", reset);
+    };
+  }, [magnify, reduced, scrolling, count]);
+  return dockRef;
 }
 
 // --- Dock Item ---
@@ -71,25 +142,18 @@ interface DockItemProps {
   isRunning?: boolean;
   onClick?: () => void;
   onContextMenu?: (x: number, y: number) => void;
-  scale?: number;
   baseSize: number;
 }
 
 // Space reserved at the bottom of each DockItem for the running indicator dot
 const DOT_AREA = 14;
 
-function DockItem({ warm, name, icon, svgIcon, isRunning, onClick, onContextMenu, scale = 1, baseSize }: DockItemProps) {
+function DockItem({ warm, name, icon, svgIcon, isRunning, onClick, onContextMenu, baseSize }: DockItemProps) {
   const hold=useRef(0);
   const held=useRef(false);
   useEffect(()=>()=>clearTimeout(hold.current),[]);
   const [showTooltip, setShowTooltip] = useState(false);
-  const size = baseSize * scale;
-  const tr = "width 115ms ease-out, height 115ms ease-out";
-  // Icon render size, used for BOTH the next/image props and the inline style.
-  // Keeping them identical (and integer) avoids Next's "width or height
-  // modified, but not the other" warning that fires when the CSS size drifts
-  // fractionally from the attribute size.
-  const iconPx = Math.round(size * .98);
+  const iconPx = Math.round(baseSize * .98);
 
   return (
     <div
@@ -98,19 +162,13 @@ function DockItem({ warm, name, icon, svgIcon, isRunning, onClick, onContextMenu
       tabIndex={0}
       aria-label={name}
       className="relative flex-shrink-0 cursor-pointer"
-      style={{ width: size, height: baseSize + DOT_AREA, transition: tr }}
+      style={{ width: baseSize, height: baseSize + DOT_AREA }}
       onFocus={warm}
       onPointerEnter={warm}
       onMouseEnter={(event) => {
         const scrolling = !!event.currentTarget.closest("[data-scroll]");
         event.currentTarget.title = scrolling ? name : "";
         setShowTooltip(!scrolling);
-      }}
-      onMouseMove={(event) => {
-        const item = event.currentTarget;
-        const rect = item.getBoundingClientRect();
-        item.style.setProperty("--tilt", ((event.clientX-rect.left)/rect.width-.5)*18+"deg");
-        item.style.setProperty("--shine-x", `${100 * (event.clientX - rect.left) / rect.width}%`);
       }}
       onMouseLeave={() => setShowTooltip(false)}
       onPointerDown={e=>{
@@ -128,7 +186,7 @@ function DockItem({ warm, name, icon, svgIcon, isRunning, onClick, onContextMenu
       {showTooltip && (
         <div
           className="glass-surface glass-thin glass-radius-tooltip absolute px-3 py-1 text-xs font-medium whitespace-nowrap pointer-events-none"
-          style={{ bottom: size + DOT_AREA + 6, left: "50%", transform: "translateX(-50%)", color: "rgba(255,255,255,0.95)", zIndex: 9999 }}
+          style={{ bottom: baseSize + DOT_AREA + 6, left: "50%", transform: "translate(-50%, calc(0px - var(--lift, 0px)))", color: "rgba(255,255,255,0.95)", zIndex: 9999 }}
         >
           {name}
         </div>
@@ -136,7 +194,7 @@ function DockItem({ warm, name, icon, svgIcon, isRunning, onClick, onContextMenu
       {/* Icon — sits above the dot area */}
       <div
         className="absolute left-1/2 -translate-x-1/2 flex items-center justify-center"
-        style={{ bottom: DOT_AREA, width: size, height: size, transition: tr }}
+        style={{ bottom: DOT_AREA, width: baseSize, height: baseSize, transformOrigin: "bottom center", transform: "scale(var(--dock-scale, 1))" }}
       >
         {icon ? (
           <Image
@@ -164,7 +222,7 @@ function DockItem({ warm, name, icon, svgIcon, isRunning, onClick, onContextMenu
 }
 
 function DockSeparator() {
-  return <div className="w-px h-10 bg-white/30 mx-1 self-center" />;
+  return <div data-divider className="w-px h-10 bg-white/30 mx-1 self-center" />;
 }
 
 // The same artwork is mounted in the Dock, Launchpad and Mission Control.
@@ -717,8 +775,6 @@ export function Dock({
   onShowMissionControl?: () => void;
 }) {
   const { prefs } = useSystem();
-  const { dockRef, scales, onMouseMove, onMouseEnter, onMouseLeave } =
-    useDockMagnification(BASE_SIZE, MAX_SIZE, MAG_RANGE);
   const { getProcessesByAppId, kill } = useProcesses();
   const { state: wmState, dispatch: wmDispatch, focusWindow } = useWindowManager();
   const fs = useFileSystemOptional();
@@ -737,7 +793,6 @@ export function Dock({
   const getDockItemDef = (appId: string) => dockAppItems.find((item) => item.appId === appId);
 
   const [scrolling, setScrolling] = useState(false);
-  const getScale = (index: number) => scrolling ? 1 : scales[index] ?? 1;
 
   const openContextMenu = useCallback(
     (appId: string, x: number, y: number) => {
@@ -804,6 +859,7 @@ export function Dock({
   const missionControlSlot = onShowMissionControl ? 1 : 0;
   const systemSlots = launchpadSlot + missionControlSlot;
   const totalPermanentItems = dockAppItems.length + systemSlots + folderItemDefs.length;
+  const dockRef = useDockMagnification(prefs.magnify, prefs.reduceMotion, scrolling, totalPermanentItems + minimizedWindows.length);
   // Reserve gaps, separators, side gutters and the area under the cosine bump.
   const requiredWidth = (totalPermanentItems + minimizedWindows.length) * (BASE_SIZE + 4)
     + 90 + Math.ceil(4 * MAG_RANGE / (Math.PI * BASE_SIZE)) * (MAX_SIZE - BASE_SIZE);
@@ -811,25 +867,22 @@ export function Dock({
     const media = window.matchMedia(`(max-width: ${requiredWidth}px)`);
     const sync = () => {
       setScrolling(media.matches);
-      onMouseLeave();
     };
     sync();
     media.addEventListener("change", sync);
     return () => media.removeEventListener("change", sync);
-  }, [requiredWidth, onMouseLeave]);
+  }, [requiredWidth]);
 
   return (
     <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[9998]">
-      <div
-        onWheel={e=>{if(scrolling && Math.abs(e.deltaY)>Math.abs(e.deltaX))e.currentTarget.scrollLeft+=e.deltaY;}}
-        ref={dockRef}
-        data-scroll={scrolling || undefined}
-        className="desktop-dock glass-surface glass-radius-panel flex items-end gap-1 px-4 pb-2 pt-3"
-        onMouseMove={prefs.magnify && !prefs.reduceMotion ? onMouseMove : undefined}
-        onMouseEnter={onMouseEnter}
-        onMouseLeave={onMouseLeave}
-      >
-        {dockAppItems.map((item, i) => {
+      <div ref={dockRef} className="desktop-dock relative">
+        <div aria-hidden className="dock-glass glass-surface glass-radius-panel" />
+        <div
+          onWheel={e=>{if(scrolling && Math.abs(e.deltaY)>Math.abs(e.deltaX))e.currentTarget.scrollLeft+=e.deltaY;}}
+          data-scroll={scrolling || undefined}
+          className="dock-strip relative flex items-end gap-1"
+        >
+        {dockAppItems.map((item) => {
           const procs = getProcessesByAppId(item.appId).filter(p => wmState.windows.has(p.windowId));
           const windowsForApp = Array.from(wmState.windows.values()).filter(
             (w) => w.appId === item.appId
@@ -858,7 +911,6 @@ export function Dock({
                 }
               }}
               onContextMenu={(x, y) => openContextMenu(item.appId, x, y)}
-              scale={getScale(i)}
               baseSize={BASE_SIZE}
             />
           );
@@ -873,7 +925,6 @@ export function Dock({
             svgIcon={<LaunchpadIconDock />}
             onClick={() => onShowLaunchpad()}
             onContextMenu={(x,y) => setCtxMenu({x,y,items:[{label:t("menu.file.open"),action:()=>onShowLaunchpad()}]})}
-            scale={getScale(dockAppItems.length)}
             baseSize={BASE_SIZE}
           />
         )}
@@ -883,13 +934,11 @@ export function Dock({
             svgIcon={<MissionControlIconDock />}
             onClick={() => onShowMissionControl()}
             onContextMenu={(x,y) => setCtxMenu({x,y,items:[{label:t("menu.file.open"),action:()=>onShowMissionControl()}]})}
-            scale={getScale(dockAppItems.length + launchpadSlot)}
             baseSize={BASE_SIZE}
           />
         )}
         <DockSeparator />
-        {folderItemDefs.map((item, i) => {
-          const scale = getScale(dockAppItems.length + systemSlots + i);
+        {folderItemDefs.map((item) => {
           if (item.nameKey === "dock.trash") {
             const hasItems = trashEntryCount > 0;
             return (
@@ -921,7 +970,6 @@ export function Dock({
                     }
                     onLaunchApp?.("finder", { initialPath: TRASH_DIR });
                   }}
-                  scale={scale}
                   baseSize={BASE_SIZE}
                 />
                 {hasItems && (
@@ -934,6 +982,8 @@ export function Dock({
                       position: "absolute",
                       top: 2,
                       right: 4,
+                      transform: "translate(calc(var(--lift, 0px) * .42), calc(var(--lift, 0px) * -.92))",
+                      transition: "transform 115ms ease-out",
                       width: 10,
                       height: 10,
                       borderRadius: "50%",
@@ -973,7 +1023,6 @@ export function Dock({
                 }
                 onLaunchApp?.("finder", { initialPath: DOWNLOADS_DIR });
               }}
-              scale={scale}
               baseSize={BASE_SIZE}
             />
           );
@@ -981,7 +1030,7 @@ export function Dock({
         {minimizedWindows.length > 0 && (
           <>
             <DockSeparator />
-            {minimizedWindows.map((win, i) => {
+            {minimizedWindows.map((win) => {
               const def = getDockItemDef(win.appId);
               return (
                 <DockItem
@@ -994,13 +1043,13 @@ export function Dock({
                     wmDispatch({ type: "RESTORE_WINDOW", id: win.id });
                     focusWindow(win.id);
                   }}
-                  scale={getScale(totalPermanentItems + i)}
                   baseSize={BASE_SIZE}
                 />
               );
             })}
           </>
         )}
+        </div>
       </div>
       {ctxMenu && (
         <ContextMenu

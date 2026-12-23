@@ -704,8 +704,13 @@ html, body {
 }
 .login-enter:hover { background-color: #141c4999; transform: scale(1.04); }
 .login-enter:active { transform: scale(.96); }
-.desktop-dock.glass-surface {
-  padding: 12px 20px 0;
+.dock-strip { padding: 13px 21px 1px; }
+.dock-glass, .dock-strip > *, [data-dock-item] > .absolute {
+  transition: transform 115ms ease-out;
+}
+.dock-glass.glass-surface {
+  position: absolute;
+  inset: 0;
   border-radius: 26px;
   background: linear-gradient(165deg,#ffffff38,transparent 40%,#ffffff12), #1e244951;
   backdrop-filter: blur(28px) saturate(165%);
@@ -847,13 +852,13 @@ html, body {
 @media (prefers-reduced-transparency: reduce) {
   .system-bar::before, .system-popover, .window-glass-frame { background: #202338; }
 }
-.desktop-dock[data-scroll] {
+.dock-strip[data-scroll] {
   max-width: calc(100vw - 24px);
   overflow-x: auto;
   scrollbar-width: thin;
   overscroll-behavior-x: contain;
 }
-.desktop-dock[data-scroll] .glass-radius-tooltip { display: none; }
+.dock-strip[data-scroll] .glass-radius-tooltip { display: none; }
 @keyframes window-open {
   0% { opacity: 0; transform: translateY(10px) scale(.28); }
   68% { opacity: 1; transform: translateY(-1px) scale(1.006); }
@@ -861,7 +866,7 @@ html, body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dock-art, .dock-art::after, .tide { transition: none; }
+  .dock-glass, .dock-strip > *, [data-dock-item] > .absolute, .dock-art, .dock-art::after, .tide { transition: none; }
   [data-dock-item]:active .dock-art { scale: 1; }
   /* Keep wallpaper static for users who request reduced motion — preserves
      accessibility intent without losing the chosen palette's resting look. */
