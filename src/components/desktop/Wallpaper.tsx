@@ -3,6 +3,10 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useSystem } from "@/contexts/SystemContext";
 
+import { isFlight, WALLPAPER_PRESETS } from "./wallpapers";
+import { WallpaperSample } from "./WallpaperSample";
+export { WALLPAPER_PRESETS } from "./wallpapers";
+
 const MistFlight = lazy(() => import("./MistFlight"));
 
 // ── Wallpaper palettes ──────────────────────────────────────────────────
@@ -63,52 +67,14 @@ const PALETTES: Record<string, Palette> = {
       { color: "rgba(160, 90, 220, 0.34)", size: 60, x: 90, y: 12, drift: 2, delay: 70 },
     ],
   },
-  // Sequoia-style teal sunrise — cool blue-green with a warm seam.
-  "sequoia-teal": {
-    base: "linear-gradient(180deg, #03253a 0%, #064a5c 40%, #0e6e6e 75%, #1c8f7a 100%)",
-    blend: "screen",
-    blobs: [
-      { color: "rgba(30, 200, 180, 0.50)",  size: 84, x: 15, y: 70, drift: 0 },
-      { color: "rgba(80, 150, 200, 0.45)",  size: 72, x: 65, y: 20, drift: 1 },
-      { color: "rgba(40, 130, 150, 0.55)",  size: 88, x: 50, y: 50, drift: 2 },
-      { color: "rgba(150, 230, 220, 0.34)", size: 62, x: 80, y: 75, drift: 3 },
-      { color: "rgba(60, 180, 200, 0.38)",  size: 76, x: 30, y: 30, drift: 1, delay: 55 },
-      { color: "rgba(120, 220, 200, 0.30)", size: 58, x: 90, y: 50, drift: 3, delay: 70 },
-    ],
-  },
-  // Ventura warm — sunset pinks and amber, the most colorful preset.
-  "ventura-warm": {
-    base: "linear-gradient(180deg, #2a0e3a 0%, #6e1a5a 35%, #c44060 70%, #ef9070 100%)",
-    blend: "screen",
-    blobs: [
-      { color: "rgba(255, 120, 110, 0.55)", size: 86, x: 18, y: 65, drift: 0 },
-      { color: "rgba(220, 80, 140, 0.50)",  size: 70, x: 65, y: 25, drift: 1 },
-      { color: "rgba(255, 180, 100, 0.45)", size: 78, x: 40, y: 8,  drift: 2 },
-      { color: "rgba(180, 50, 120, 0.44)",  size: 62, x: 82, y: 75, drift: 3 },
-      { color: "rgba(255, 140, 90, 0.36)",  size: 80, x: 50, y: 90, drift: 0, delay: 55 },
-      { color: "rgba(200, 60, 100, 0.32)",  size: 58, x: 85, y: 45, drift: 2, delay: 70 },
-    ],
-  },
-  // Sonoma light — pastel sky, lower contrast, for light-mode taste.
-  // Uses normal blending — screen would push the highlights to pure white.
-  "sonoma-light": {
-    base: "linear-gradient(180deg, #c0d8f0 0%, #d2c5ee 50%, #f0d4e0 100%)",
-    blend: "normal",
-    blobs: [
-      { color: "rgba(180, 200, 255, 0.55)", size: 86, x: 18, y: 18, drift: 0 },
-      { color: "rgba(220, 200, 255, 0.50)", size: 72, x: 70, y: 35, drift: 1 },
-      { color: "rgba(255, 220, 240, 0.45)", size: 86, x: 35, y: 70, drift: 2 },
-      { color: "rgba(200, 230, 255, 0.45)", size: 62, x: 82, y: 78, drift: 3 },
-      { color: "rgba(240, 210, 250, 0.40)", size: 78, x: 50, y: 50, drift: 0, delay: 55 },
-      { color: "rgba(210, 240, 255, 0.36)", size: 58, x: 88, y: 15, drift: 2, delay: 70 },
-    ],
-  },
 };
 
 const DEFAULT_PALETTE_KEY = "monterey-dark";
 
 export function Wallpaper() {
   const { wallpaper, prefs } = useSystem();
+  const landscape = isFlight(wallpaper);
+  const preset = WALLPAPER_PRESETS.find(p=>p.id===wallpaper)!;
   const palette = PALETTES[wallpaper] ?? PALETTES[DEFAULT_PALETTE_KEY];
   const tide = useRef<HTMLDivElement>(null);
   const [hour,setHour]=useState(12);
@@ -123,12 +89,11 @@ export function Wallpaper() {
   const [flight, setFlight] = useState(false);
   const [simple, setSimple] = useState(false);
   useEffect(() => {
-    const motion = matchMedia("(prefers-reduced-motion: reduce), (update: slow)" +
-      (wallpaper === "mist" ? "" : ", (pointer: coarse)"));
+    const motion = matchMedia("(prefers-reduced-motion: reduce), (update: slow)");
     const sync = () => {
-      const reduced = prefs.reduceMotion || motion.matches ||
-        (navigator.hardwareConcurrency || 8) <= (wallpaper === "mist" ? 2 : 4);
-      setFlight(wallpaper === "mist" && !reduced);
+      const reduced = prefs.reduceMotion || !prefs.wallpaperMotion || motion.matches ||
+        (navigator.hardwareConcurrency || 8) <= 2;
+      setFlight(landscape && !reduced);
       setSimple(document.hidden || reduced);
     };
     sync();
@@ -138,7 +103,7 @@ export function Wallpaper() {
       motion.removeEventListener("change", sync);
       document.removeEventListener("visibilitychange", sync);
     };
-  }, [wallpaper,prefs.reduceMotion]);
+  }, [landscape,prefs.reduceMotion,prefs.wallpaperMotion]);
 
   useEffect(() => {
     const layer = tide.current;
@@ -171,7 +136,7 @@ export function Wallpaper() {
   // the wallpaper sits behind LoginScreen on initial load.
   const [randomized, setRandomized] = useState<Blob[]>(palette.blobs);
   useEffect(() => {
-    if (wallpaper === "mist") return;
+    if (wallpaper !== DEFAULT_PALETTE_KEY) return;
     setRandomized(palette.blobs.map(b => {
       const jitterX = (Math.random() - 0.5) * 20; // ±10% nudge
       const jitterY = (Math.random() - 0.5) * 20;
@@ -190,15 +155,25 @@ export function Wallpaper() {
     }));
   }, [palette, wallpaper]);
 
-  if (wallpaper === "mist") return (
+  if (isFlight(wallpaper)) return (
     <div className="wp-stage mist-scene absolute inset-0 overflow-hidden" aria-hidden
-      data-palette="mist" data-weather={weather} data-simple={simple || undefined}
-      data-time={hour<5||hour>=21?"night":hour<9?"dawn":hour<17?"day":"dusk"}>
-      {flight && <Suspense fallback={null}><MistFlight /></Suspense>}
-      <div className="mist-far" />
-      <div className="mist-mid" />
-      <div className="mist-near" />
+      data-palette={wallpaper} data-weather={weather} data-simple={simple || undefined}
+      data-time={wallpaper==="mist" ? (hour<5||hour>=21?"night":hour<9?"dawn":hour<17?"day":"dusk") : undefined}
+      style={wallpaper==="mist" ? undefined : {background:preset.swatch}}>
+      {flight && <Suspense fallback={null}><MistFlight sceneId={wallpaper}/></Suspense>}
+      {(wallpaper==="mist" || wallpaper==="alpine") && <>
+        <div className="mist-far" /><div className="mist-mid" /><div className="mist-near" />
+      </>}
+      {wallpaper==="aurora" && <div className="polar-light"/>}
       <div className="os-light" />
+    </div>
+  );
+
+  if (wallpaper!==DEFAULT_PALETTE_KEY) return (
+    <div className="wp-stage silk-scene absolute inset-0 overflow-hidden" aria-hidden
+      data-palette={wallpaper} data-simple={simple || undefined}>
+      <WallpaperSample id={wallpaper}/>
+      <div className="tide-grain"/>
     </div>
   );
 
@@ -261,12 +236,3 @@ export function Wallpaper() {
     </div>
   );
 }
-
-// Export palette keys so Settings can render a picker
-export const WALLPAPER_PRESETS = [
-  { id: "mist", labelKey: "Morning Mist", swatch: "url(/System/mist.webp) center/cover" },
-  { id: "monterey-dark", labelKey: "wallpaper.montereyDark", swatch: "linear-gradient(135deg, #0a0a4a, #2b1664)" },
-  { id: "sequoia-teal",  labelKey: "wallpaper.sequoiaTeal",  swatch: "linear-gradient(135deg, #06324b, #2c8a8c)" },
-  { id: "ventura-warm",  labelKey: "wallpaper.venturaWarm",  swatch: "linear-gradient(135deg, #5e1a3f, #f0a07f)" },
-  { id: "sonoma-light",  labelKey: "wallpaper.sonomaLight",  swatch: "linear-gradient(135deg, #a8c5e6, #d4c4f5)" },
-];

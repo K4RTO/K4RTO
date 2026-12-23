@@ -616,7 +616,7 @@ html, body {
 .wp-stage { animation: wp-stage-shift 110s ease-in-out infinite alternate; }
 
 .wp-stage[data-palette="monterey-dark"] { animation: none; }
-.tide, .tide::before, .tide::after, .tide > div {
+.tide, .tide::before, .tide::after, .tide > :is(div,span) {
   position: absolute;
   inset: -12%;
   pointer-events: none;
@@ -645,14 +645,14 @@ html, body {
     animation: desktop-focus 410ms ease-out;
   }
 }
-.tide::before, .tide::after, .tide > div {
+.tide::before, .tide::after, .tide > :is(div,span) {
   content: "";
   animation: tide-flow 22s ease-in-out infinite alternate;
 }
 .tide::before {
   background: radial-gradient(ellipse 81% 103% at 19% -14%, transparent 48%, #2623a4aa 62%, #775bff 68%, #d3caff 69.65%, #fff3fa 69.82%, #b496ff 70%, #668dff 70.4%, #3448e4 73%, #7788ff70 74%, #11174955 83%, transparent 90%);
 }
-.tide > div {
+.tide > :is(div,span) {
   background: radial-gradient(ellipse 81% 91% at 92% 115%, #0c104a 39%, #243add 61%, #257bff 70%, #77faff 75.8%, #bcfffd 76%, #dcffff 76.27%, #628eff 76.52%, #4389ffa8 77%, #7dc8ff50 79%, transparent 85%);
   animation-duration: 17s;
   animation-delay: -11s;
@@ -875,7 +875,7 @@ html, body {
   /* Keep wallpaper static for users who request reduced motion — preserves
      accessibility intent without losing the chosen palette's resting look. */
   .wp-blob, .wp-stage { animation: none !important; filter: none !important; }
-  .tide::before, .tide::after, .tide > div, .window-glass-frame { animation: none !important; }
+  .tide::before, .tide::after, .tide > :is(div,span), .window-glass-frame { animation: none !important; }
   .login-layer, .login-enter, .window-glass-frame {
     transform: none !important;
     filter: none !important;
@@ -1182,7 +1182,7 @@ html[data-reduce-motion=true] :is(.launch-surface,.mission-surface,.launch-surfa
   transition:opacity 1.4s ease;
 }
 .flight-terrain[data-ready] {opacity:1}
-[data-theme=dark] .flight-terrain {filter:brightness(.64) saturate(.88)}
+[data-theme=dark]:not([data-wallpaper-tint=false]) .flight-terrain {filter:brightness(.64) saturate(.88)}
 /* Fog banks spread out from a shared vanishing point above the valley.
    One bank passes below the frame every 40s. Only invisible banks reset. */
 .mist-far,.mist-mid,.mist-near {
@@ -1224,7 +1224,7 @@ html[data-reduce-motion=true] :is(.launch-surface,.mission-surface,.launch-surfa
 .mist-scene[data-simple] .mist-mid {display:none}
 .mist-scene[data-simple] .mist-far {opacity:.5}
 .mist-scene[data-simple] .mist-near {top:61%;opacity:.42}
-[data-theme=dark] .mist-scene { background-color:#8791a9; background-blend-mode:multiply }
+[data-theme=dark]:not([data-wallpaper-tint=false]) .mist-scene[data-palette=mist] { background-color:#8791a9; background-blend-mode:multiply }
 [data-theme=light] .system-bar, [data-theme=light] .system-bar button:not(.menu-list button),
 [data-theme=light] .window-glass-frame .window-cap {
   color:#1d222c; text-shadow:none;
@@ -1275,14 +1275,88 @@ html[data-reduce-motion=true] :is(.launch-surface,.mission-surface,.launch-surfa
 .desktop-cards {max-height:calc(100dvh - 158px); overflow-y:auto; scrollbar-width:none;pointer-events:auto}
 .desktop-cards > * {flex-shrink:0}
 .mist-feature {
-  width:100%;height:clamp(110px,17dvh,154px);border-radius:24px;pointer-events:auto;
-  display:flex; flex-direction:column;justify-content:center;align-items:flex-start;
-  gap:5px;padding:0 6%;color:#17191f;font-weight:550;font-size:14px;
-  background:linear-gradient(90deg,#fafafaac,transparent 65%),url(/System/studio.webp) center 65% / cover;
-  box-shadow:inset 0 1px 1px #fffe,0 4px 20px #181b2b12;
+  width:100%;aspect-ratio:2.26;position:relative;isolation:isolate;overflow:hidden;
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+  padding:0 6.6%;gap:4px;border-radius:24px;color:#101114;pointer-events:auto;
+  background:#e7e0db;box-shadow:0 7px 22px #12204420;container-type:inline-size;
 }
-.mist-feature strong {font-size:clamp(18px,5.8vw,23px);letter-spacing:-.045em}
-.mist-feature span:last-child {font-size:22px;line-height:1}
+.mist-feature::after {
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  box-shadow:inset 0 1px 1px #fff9,inset 0 0 0 1px #fff5,inset 0 -1px 1px #101b3c14;
+}
+.studio-scene {
+  position:absolute;width:100%;aspect-ratio:16/9;left:0;top:72%;transform:translateY(-72%);z-index:-1;
+  background:linear-gradient(90deg,#f8f4edc9,transparent 60%),url(/System/studio.webp) center/100% 100%;
+}
+.studio-screen {
+  position:absolute;left:59.55%;width:36.5%;top:28.5%;height:46.9%;
+  clip-path:polygon(14.1% 3.7%,100% 0,87.7% 100%,0 89%);
+}
+[data-theme=dark] .mist-feature {color:#fafbff;background:#101721}
+[data-theme=dark] .studio-scene {background-image:url(/System/studio-night.webp)}
+.studio-label {display:flex;align-items:center;gap:5px;font-size:clamp(12px,4cqw,16px);font-weight:640}
+.studio-label svg {width:1.25em;height:1.25em}
+.mist-feature strong {font-size:clamp(24px,10.4cqw,42px);line-height:1.1;letter-spacing:-.055em;font-weight:760}
+.studio-cta {font-size:clamp(11px,3.7cqw,15px);font-weight:500}
+.studio-cta span {display:inline-block}
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  html:not([data-reduce-motion=true]) .studio-scene {transition:scale .55s cubic-bezier(.24,.7,.24,1);transform-origin:75% 0}
+  html:not([data-reduce-motion=true]) .mist-feature:hover .studio-scene {scale:1.025}
+  html:not([data-reduce-motion=true]) .studio-cta span {transition:transform .24s}
+  html:not([data-reduce-motion=true]) .mist-feature:hover .studio-cta span {transform:translate(2px,-2px)}
+}
+.wall-group {margin:20px 0}
+.wall-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@container (min-width:1080px) {.wall-grid {grid-template-columns:repeat(4,minmax(0,1fr))}}
+.wall-grid button {
+  min-width:0;position:relative;padding:8px 8px 10px;border-radius:17px;display:grid;gap:8px;
+  text-align:left;font-size:13px;font-weight:600;line-height:1.3;cursor:pointer;
+  background:#9096a21c;border:1px solid #969bab33;
+}
+.wall-grid button>span:nth-child(2) {padding-inline:3px}
+.wall-grid button[aria-pressed=true] {box-shadow:inset 0 0 0 2px var(--accent);background:var(--accent-soft)}
+.wall-grid button b {position:absolute;right:14px;top:14px;color:white;background:var(--accent);width:21px;height:21px;display:grid;place-items:center;border:1px solid #ffffff96;border-radius:50%}
+.wall-preview,.wall-current {display:block;position:relative;overflow:hidden;aspect-ratio:16/9;border-radius:11px}
+.wall-current {border-radius:18px;max-height:210px;aspect-ratio:auto;height:clamp(130px,28cqw,210px)}
+.wall-current strong {position:absolute;inset:auto 0 0;padding:34px 16px 13px;color:#fff;background:linear-gradient(transparent,#0008)}
+.wall-sample,.sample-depth,.silk-fold,.polar-light {display:block;position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.wall-sample .tide {display:block;background-color:#262180}
+.sample-depth {animation:sample-sail 16s ease-in-out infinite alternate}
+.silk-scene {animation:none}
+.silk-fold {inset:-13%;background-size:100% 100%;animation:silk-drift 32s ease-in-out infinite alternate;opacity:.92}
+.silk-fold:nth-child(2) {animation-duration:25s;animation-delay:-18s;opacity:.78}
+.silk-fold:nth-child(3) {animation-duration:39s;animation-delay:-8s;animation-direction:alternate-reverse;opacity:.82}
+.wall-sample[data-sample=bloom] .silk-fold {mix-blend-mode:screen;opacity:.54}
+.wall-sample[data-sample=silver] {background:linear-gradient(125deg,#f5f2f0,#c8d8eb)!important}
+@keyframes silk-drift {
+  from {transform:translate3d(-4%,-3%,0) rotate(-6deg) scale(1.02)}
+  to {transform:translate3d(4%,5%,0) rotate(5deg) scale(1.13)}
+}
+@keyframes sample-sail {to {transform:scale(1.16) translate3d(-1%,2%,0)}}
+.wall-grid button:not(:hover):not(:focus-visible) .wall-sample :is(.sample-depth,.silk-fold,.tide *),
+.wall-grid button:not(:hover):not(:focus-visible) .tide::before,
+.wall-grid button:not(:hover):not(:focus-visible) .tide::after {animation-play-state:paused}
+.wp-stage[data-simple] :is(.wp-blob,.silk-fold,.tide > :is(div,span)),
+html:is([data-wallpaper-motion=false],[data-reduce-motion=true]) :is(.wall-sample *,.wall-sample .tide::before,.wall-sample .tide::after) {animation:none!important}
+@media(prefers-reduced-motion:reduce) {
+  .wall-sample *,.wall-sample .tide::before,.wall-sample .tide::after {animation:none!important}
+}
+.mist-scene:not([data-palette=mist]) .flight-terrain {background:none;filter:none}
+.mist-scene[data-palette=alpine] :is(.mist-far,.mist-mid,.mist-near) {top:36%;mix-blend-mode:screen}
+.polar-light {
+  bottom:57%;inset-inline:-14%;
+  background:radial-gradient(ellipse 40% 43% at 48% 37%,#39ffbea8,transparent 76%),
+    repeating-linear-gradient(102deg,#39ffc11c 0,transparent 4px,transparent 10px);
+  mask-image:radial-gradient(ellipse 49% 47% at 50% 42%,#0009,transparent);
+  mix-blend-mode:screen;animation:polar-wave 30s ease-in-out infinite;
+}
+@keyframes polar-wave {
+  0%,100% {transform:translateX(-17%) skewY(10deg);opacity:.22}
+  50% {transform:translateX(17%) skewY(-12deg);opacity:.84}
+}
+html[data-theme=dark]:not([data-wallpaper-tint=false]) .wp-stage:not([data-palette=mist])::after {
+  content:"";position:absolute;inset:0;background:#04081938;pointer-events:none
+}
 .studio-cover {margin:-20px -20px 20px; height:clamp(160px,53cqw,284px);background:url(/System/studio.webp) center 65% / cover}
 .case-stats {display:flex;margin:20px 0;padding:15px 0;border-block:1px solid #9994}
 .case-stats > * {flex:1;text-align:center}
@@ -1311,7 +1385,7 @@ html[data-reduce-motion=true] :is(.launch-surface,.mission-surface,.launch-surfa
 .mobile-home header,.home-shortcuts,.mobile-home nav,.home-dots {display:flex;align-items:center;justify-content:center;gap:10px}
 .mobile-home header {flex:1 0 48px;max-height:18dvh;align-items:flex-start;padding-top:1dvh}
 .mobile-home header strong {margin-right:auto;font-size:clamp(26px,8vw,35px);letter-spacing:-.045em;font-weight:760;text-shadow:0 1px 5px #20233848}
-html[data-theme=light] .mist-scene ~ * .mobile-home header strong {color:#191a1f;text-shadow:none}
+html[data-theme=light] .wp-stage:is([data-palette=mist],[data-palette=coast],[data-palette=silver],[data-palette=solar]) ~ * .mobile-home header strong {color:#191a1f;text-shadow:none}
 .mobile-home header button,.home-shortcuts > *, .mobile-home nav {
   display:flex;align-items:center;justify-content:center;gap:8px;
   border-radius:25px;color:#161922;background:#f6f8ffd1;box-shadow:inset 0 1px #fff9,0 3px 12px #171b2b0d;

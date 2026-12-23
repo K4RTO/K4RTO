@@ -483,10 +483,14 @@ const translations: Record<string, TranslationEntry> = {
   // Wallpaper pane
   "wallpaper.section.preset":     { en: "Choose a preset",            zh: "选择一个壁纸" },
   "wallpaper.montereyDark":       { en: "Monterey Dark",              zh: "Monterey 暗色" },
-  "wallpaper.sequoiaTeal":        { en: "Sequoia Teal",               zh: "Sequoia 青色" },
-  "wallpaper.venturaWarm":        { en: "Ventura Sunset",             zh: "Ventura 日落" },
-  "wallpaper.sonomaLight":        { en: "Sonoma Light",               zh: "Sonoma 浅色" },
-  "wallpaper.note":               { en: "Wallpapers are procedurally animated — switching is instant.", zh: "壁纸由程序生成动画，切换立即生效。" },
+  "wallpaper.mist": { en: "Morning Mist", zh: "晨雾森林" },
+  "wallpaper.alpine": { en: "Alpine Dawn", zh: "雪山破晓" },
+  "wallpaper.coast": { en: "Pacific Coast", zh: "太平洋海岸" },
+  "wallpaper.aurora": { en: "Northern Lights", zh: "极光之夜" },
+  "wallpaper.silver": { en: "Liquid Silver", zh: "液态银" },
+  "wallpaper.bloom": { en: "Midnight Bloom", zh: "午夜绽放" },
+  "wallpaper.solar": { en: "Solar Veil", zh: "日落薄纱" },
+  "wallpaper.note": { en: "Reduce Motion takes priority over wallpaper animation.", zh: "开启「减少动态效果」后，壁纸将保持静止。" },
   "settings.appleId":          { en: "Apple ID",                  zh: "Apple ID" },
   "settings.comingSoon":       { en: "Settings for {name} coming soon", zh: "{name} 即将推出" },
 

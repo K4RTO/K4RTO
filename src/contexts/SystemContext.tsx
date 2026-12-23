@@ -1,5 +1,7 @@
 "use client";
 
+import { wallpaperId } from "@/components/desktop/wallpapers";
+
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import translations from "@/lib/i18n/translations";
 
@@ -10,7 +12,7 @@ export type Theme = "light" | "dark" | "auto";
 export type SidebarSize = "small" | "medium" | "large";
 
 const preferences = {
-  reduceMotion:false, highContrast:false, widgets:true, magnify:true,
+  wallpaperMotion:true, wallpaperTint:true, reduceMotion:false, highContrast:false, widgets:true, magnify:true,
   seconds:false, clock24:false, tint:true, focus:false, autoFinder:true,
   lockOnHide:false, dim:false, spotlightKeys:true, alwaysScroll:false, hideScroll:false,
 };
@@ -56,8 +58,6 @@ const DEFAULTS: SystemState = {
 const VALID_LANGS = new Set<string>(["en", "zh"]);
 const VALID_THEMES = new Set<string>(["light", "dark", "auto"]);
 const VALID_SIDEBAR_SIZES = new Set<string>(["small", "medium", "large"]);
-// Wallpaper id is loosely typed (palette keys live in Wallpaper.tsx) — Wallpaper
-// itself falls back to the default palette on unknown id, so no strict check here.
 
 function sanitize(parsed: Partial<SystemState>): Partial<SystemState> {
   const out: Partial<SystemState> = { ...parsed };
@@ -65,7 +65,7 @@ function sanitize(parsed: Partial<SystemState>): Partial<SystemState> {
   if (out.theme       && !VALID_THEMES.has(out.theme))             delete out.theme;
   if (out.sidebarSize && !VALID_SIDEBAR_SIZES.has(out.sidebarSize)) delete out.sidebarSize;
   if (out.accent      && typeof out.accent !== "string")            delete out.accent;
-  if (out.wallpaper   && typeof out.wallpaper !== "string")         delete out.wallpaper;
+  out.wallpaper = wallpaperId(out.wallpaper);
   out.prefs = {...preferences};
   for (const key of Object.keys(preferences) as (keyof Preferences)[]) {
     const value = parsed.prefs?.[key];
@@ -187,7 +187,7 @@ export function SystemProvider({ children }: { children: ReactNode }) {
   const setLang        = useCallback((lang: Lang)        => setState(s => ({ ...s, lang })), []);
   const setTheme       = useCallback((theme: Theme)      => setState(s => ({ ...s, theme })), []);
   const setAccent      = useCallback((accent: string)    => setState(s => ({ ...s, accent })), []);
-  const setWallpaper   = useCallback((wallpaper: string) => setState(s => ({ ...s, wallpaper })), []);
+  const setWallpaper   = useCallback((wallpaper: string) => setState(s => ({ ...s, wallpaper:wallpaperId(wallpaper) })), []);
   const setSidebarSize = useCallback((sidebarSize: SidebarSize) => setState(s => ({ ...s, sidebarSize })), []);
 
   return (

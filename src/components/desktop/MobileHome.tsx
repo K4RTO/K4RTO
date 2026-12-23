@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { GitHubIcon } from "@/components/shared/GitHubIcon";
+import { WallpaperSample } from "./WallpaperSample";
 import { AppIcon } from "@/components/shared/AppIcon";
 import { ControlCenter } from "@/components/menubar/ControlCenter";
 import { useSystem, useT } from "@/contexts/SystemContext";
@@ -12,10 +14,14 @@ const pages = [
 const pinned = ["finder","safari","music"];
 
 export function Featured() {
-  const zh = useSystem().lang === "zh";
+  const {lang,wallpaper} = useSystem();
   return <a className="mist-feature" href="https://github.com/K4RTO" target="_blank" rel="noopener noreferrer">
-    <span>{zh ? "项目作品" : "Projects"}</span>
-    <strong>GitHub</strong><span aria-hidden>↗</span>
+    <span className="studio-scene" aria-hidden>
+      <span className="studio-screen"><WallpaperSample id={wallpaper}/></span>
+    </span>
+    <span className="studio-label"><GitHubIcon/>GitHub</span>
+    <strong>K4RTO</strong>
+    <span className="studio-cta">{lang==="zh" ? "探索我的作品" : "Explore my work"} <span aria-hidden>↗</span></span>
   </a>;
 }
 

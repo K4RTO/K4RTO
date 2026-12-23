@@ -2,23 +2,48 @@
 
 import { useEffect, useRef } from "react";
 
+import type { Flight } from "./wallpapers";
+
 const PERIOD = 120;
 const travel = (ms: number) => (ms / 1000) % PERIOD;
 
 // A closed strip of terrain. All longitudinal harmonics repeat at the join.
-function heightAt(x: number, z: number) {
+function heightAt(x: number, z: number, scene: Flight) {
   const t = z * Math.PI * 2 / PERIOD;
+  if (scene !== "mist") {
+    const rock = Math.sin(x*.72+7*t)*.39 + Math.cos(x*1.87-17*t)*.18;
+    const fold = Math.sin(3*t+x*.21)+.62*Math.cos(7*t-.31*x);
+    if (scene==="alpine") {
+      const edge = Math.abs(x-3*Math.sin(2*t));
+      return Math.min(-3,-16 + Math.min(11,edge*.57) + fold*2.35 + rock*2.4);
+    }
+    if (scene==="coast") {
+      const bank=x-3-4.5*Math.sin(2*t)-2.8*Math.cos(5*t);
+      return Math.min(-3,-10+Math.min(5,bank*.73)+fold*1.55+rock);
+    }
+    const bank=Math.abs(x-3*Math.sin(2*t)-Math.cos(4*t))-2.6;
+    return -10+Math.min(4.8,bank*.6)+fold*.58+rock*.48;
+  }
   return -11 + 3.7 * Math.cos(5*t + 1.45*Math.sin(x*.094 + t))
     + 1.85 * Math.sin(.153*x - 3*t) + 1.05 * Math.cos(.29*x + 8*t)
     + .44 * Math.sin(.57*x - 9*t) + .19 * Math.cos(1.25*x + 19*t);
 }
 
-function terrain() {
-  const points: number[] = [];
+function terrain(scene: Flight) {
+  const water = scene==="coast" || scene==="aurora";
+  // Fixed upper bound, avoiding large temporary JS arrays during a switch.
+  const points = new Float32Array(120 * 208 * 15 * 6);
+  const rows = [0];
+  let cursor = 0;
+  function vertex(x:number,y:number,z:number,u:number,v:number,shade:number) {
+    points[cursor++]=x; points[cursor++]=y; points[cursor++]=z;
+    points[cursor++]=u; points[cursor++]=v; points[cursor++]=shade;
+  }
   let seed = 917;
   const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
   function ground(x: number, z: number) {
-    points.push(x, heightAt(x,z), z, 0, 0, 0);
+    const h = heightAt(x,z,scene);
+    vertex(x,water ? Math.max(-10,h) : h,z,0,0,water ? Math.min(0,h+10) : 0);
   }
   for (let z=0; z<PERIOD; z++) {
     for (let x=-104; x<104; x++) {
@@ -27,13 +52,17 @@ function terrain() {
       // Fir crowns are rooted in the same surface, denser around the route.
       const count = Math.abs(x)<24 ? 3 : 1;
       for (let i=0; i<count; i++) {
-        const u=x+random(), v=z+random(), y=heightAt(u,v)-.24;
+        const u=x+random(), v=z+random(), y=heightAt(u,v,scene)-.24;
+        if ((water && y < -9.85) || (scene==="alpine" && (y>-7 || random()<.72))) continue;
         const h=.68+random()*.88, r=h*.27, shade=.6+.4*random();
-        points.push(u-r,y,v,-1,0,shade, u+r,y,v,1,0,shade, u,y+h,v,0,1,shade);
+        vertex(u-r,y,v,-1,0,shade);
+        vertex(u+r,y,v,1,0,shade);
+        vertex(u,y+h,v,0,1,shade);
       }
     }
+    rows.push(cursor/6);
   }
-  return new Float32Array(points);
+  return { data:points.subarray(0,cursor), rows };
 }
 
 const vertex = `#version 300 es
@@ -43,8 +72,10 @@ uniform float offset;
 uniform float aspect;
 out vec3 tree;
 out vec3 world;
+out float track;
 void main() {
   float d = position.z + offset;
+  track = position.z;
   tree = crown;
   world = vec3(position.xy,d);
   gl_Position = vec4(position.x * 2.0/aspect, position.y * 2.0 + .44*d, 1.0086*d - 1.0, d);
@@ -54,6 +85,9 @@ const fragment = `#version 300 es
 precision highp float;
 in vec3 tree;
 in vec3 world;
+in float track;
+uniform int mode;
+uniform float phase;
 out vec4 color;
 void main() {
   float d = world.z;
@@ -65,6 +99,44 @@ void main() {
     if (abs(tree.x) > (1.-tree.y)*edge) discard;
     light = .18 + tree.y*.28 + .15*tree.x + .13*grain + .19*tree.z;
   }
+  if (mode != 0) {
+    float t = track * .05235987756;
+    float x = world.x;
+    float detail = sin(15.*x + 184.*t)*cos(17.*x - 97.*t);
+    float slope = abs(normalize(cross(dFdx(world),dFdy(world))).y);
+    float shade = clamp(.28+.52*slope+.10*detail+.09*grain,0.,1.);
+    vec3 surface;
+    if (mode == 1) {
+      float snow = smoothstep(.54,.8,shade-.02*(y+6.)+.08*detail);
+      surface = mix(vec3(.15,.19,.28)*(.55+shade), vec3(.64,.71,.86),snow);
+      surface += vec3(.32,.19,.09)*smoothstep(-9.,-3.,y)*shade;
+      if (tree.z>0.) surface=vec3(.07,.11,.17)*(.6+light);
+      surface=mix(surface,vec3(.78,.75,.85),.65*smoothstep(12.,17.,-y));
+    } else if (tree.z<-.001 || y<=-9.999) {
+      float ripple = sin(73.*t + sin(x*2.+phase*2.) + phase*4.)*.04 + detail*.027;
+      float foam = 1.-smoothstep(0.,.65,-tree.z+ripple*4.);
+      if (mode==2) {
+        surface = mix(vec3(.08,.22,.26),vec3(.45,.60,.63),smoothstep(12.,65.,d))+ripple;
+        surface += vec3(.49,.47,.41)*foam;
+        surface += .07*pow(max(0.,sin(x*8.+137.*t+phase*7.)),8.);
+      } else {
+        surface = vec3(.035,.127,.205) + ripple*.4;
+        surface += vec3(.026,.25,.17)*pow(.5+.5*sin(x*.9+sin(3.*t)+phase+ripple),4.);
+      }
+    } else if (mode==2) {
+      surface = mix(vec3(.20,.18,.16),vec3(.65,.53,.35),shade);
+      if(y>-8.6) surface=mix(surface,vec3(.19,.24,.10),.64);
+      if(tree.z>0.) surface=vec3(.28,.34,.12)*light;
+    } else {
+      surface = vec3(.41,.59,.79)*shade;
+      if (tree.z>0.) surface=vec3(.03,.09,.16)+vec3(.24,.34,.47)*smoothstep(.48,.72,light);
+    }
+    vec3 air = mode==1 ? vec3(.74,.71,.81) : mode==2 ? vec3(.72,.73,.72) : vec3(.15,.33,.49);
+    surface=mix(surface,air,.54*smoothstep(10.,72.,d));
+    float alpha = 1.-smoothstep(30.,76.,d);
+    color=vec4(surface*alpha,alpha);
+    return;
+  }
   vec3 forest = mix(vec3(.044,.091,.16), vec3(.24,.335,.44),light);
   float valley = smoothstep(6.,15.,-y + 1.6*sin(.22*world.x+y*.4));
   float haze = 1.-exp(-.016*max(0.,d-6.));
@@ -73,7 +145,7 @@ void main() {
   color = vec4(mix(ridge,vec3(.83,.77,.78),smoothstep(78.,114.,d)),1.);
 }`;
 
-function createScene(gl: WebGL2RenderingContext) {
+function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
   const program = gl.createProgram();
   if (!program) return;
   for (const [kind,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]] as const) {
@@ -88,8 +160,7 @@ function createScene(gl: WebGL2RenderingContext) {
   if (!gl.getProgramParameter(program,gl.LINK_STATUS)) { gl.deleteProgram(program); return; }
   const buffer = gl.createBuffer();
   if (!buffer) { gl.deleteProgram(program); return; }
-  const data = terrain();
-  const count = data.length/6;
+  const {data,rows} = terrain(sceneId);
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
   for (const index of [0,1]) {
@@ -98,6 +169,9 @@ function createScene(gl: WebGL2RenderingContext) {
   }
   gl.useProgram(program);
   gl.enable(gl.DEPTH_TEST);
+  const mode = {mist:0,alpine:1,coast:2,aurora:3}[sceneId];
+  gl.uniform1i(gl.getUniformLocation(program,"mode"),mode);
+  const phase = gl.getUniformLocation(program,"phase");
   const offset = gl.getUniformLocation(program,"offset");
   const aspect = gl.getUniformLocation(program,"aspect");
   return {
@@ -106,22 +180,27 @@ function createScene(gl: WebGL2RenderingContext) {
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniform1f(aspect,Math.min(1.8,gl.drawingBufferWidth/gl.drawingBufferHeight));
       const z = travel(ms);
+      gl.uniform1f(phase,z*Math.PI*2/PERIOD);
       for (const start of [-z, PERIOD-z]) {
+        const first = rows[Math.max(0,Math.floor(-start))];
+        const last = rows[Math.min(PERIOD,Math.max(0,Math.ceil((mode ? 76 : PERIOD)-start)))];
+        if (last<=first) continue;
         gl.uniform1f(offset,start);
-        gl.drawArrays(gl.TRIANGLES,0,count);
+        gl.drawArrays(gl.TRIANGLES,first,last-first);
       }
     },
     dispose() { gl.deleteBuffer(buffer); gl.deleteProgram(program); },
   };
 }
 
-export default function MistFlight() {
+export default function MistFlight({sceneId}:{sceneId:Flight}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
     const gl = canvas?.getContext("webgl2",{alpha:true,antialias:false,powerPreference:"low-power"});
     if (!canvas || !gl) return;
-    let scene = createScene(gl);
+    delete canvas.dataset.ready;
+    let scene = createScene(gl,sceneId);
     if (!scene) return;
     let frame = 0, elapsed = 0, last = 0;
     function tick(now: number) {
@@ -140,7 +219,8 @@ export default function MistFlight() {
     }
     function resize() {
       if (!canvas) return;
-      const ratio = Math.min(devicePixelRatio, 1536/Math.max(innerWidth,innerHeight));
+      const limit = matchMedia("(pointer: coarse)").matches ? 1100 : 1536;
+      const ratio = Math.min(devicePixelRatio, limit/Math.max(innerWidth,innerHeight));
       canvas.width = Math.round(innerWidth*ratio);
       canvas.height = Math.round(innerHeight*ratio);
       resume();
@@ -152,7 +232,7 @@ export default function MistFlight() {
       if (canvas) delete canvas.dataset.ready;
     }
     function restored() {
-      if (gl) scene = createScene(gl);
+      if (gl) scene = createScene(gl,sceneId);
       resume();
     }
     canvas.addEventListener("webglcontextlost",lost);
@@ -168,6 +248,6 @@ export default function MistFlight() {
       window.removeEventListener("resize",resize);
       scene?.dispose();
     };
-  },[]);
+  },[sceneId]);
   return <canvas className="flight-terrain" ref={ref} />;
 }

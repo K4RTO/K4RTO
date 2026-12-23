@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { AppComponentProps } from "@/apps/registry";
 import { useSystem, useT } from "@/contexts/SystemContext";
-import { WALLPAPER_PRESETS } from "@/components/desktop/Wallpaper";
+import { WALLPAPER_PRESETS, isFlight } from "@/components/desktop/wallpapers";
+import { WallpaperSample } from "@/components/desktop/WallpaperSample";
 
 const ACCENT_COLOR_KEYS = [
   { color: "#007aff", labelKey: "color.blue" },
@@ -379,29 +380,34 @@ function WallpaperPane() {
   return (
     <ContentFrame>
       <h1 className="pt-1 pb-4" style={{ color: "rgba(255,255,255,0.94)", fontSize: 30, fontWeight: 800 }}>{t("settings.wallpaper")}</h1>
-      <SectionLabel>{t("wallpaper.section.preset")}</SectionLabel>
-      <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))" }}>
-        {WALLPAPER_PRESETS.map(p => {
-          const active = sys.wallpaper === p.id;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => sys.setWallpaper(p.id)}
-              className="flex flex-col gap-3 p-3 rounded-[18px] text-left"
-              style={{
-                ...cardStyle,
-                border: active ? "2px solid var(--accent)" : "1px solid rgba(255,255,255,0.055)",
-                backgroundColor: active ? "var(--accent-soft)" : "rgba(255,255,255,0.055)",
-              }}
-              aria-pressed={active}
-            >
-              <div style={{ height: 104, borderRadius: 13, background: p.swatch, boxShadow: "inset 0 1px 0 rgba(255,255,255,0.22)" }} />
-              <div style={{ color: "rgba(255,255,255,0.88)", fontSize: 15, fontWeight: 700 }}>{p.id === "mist" ? (sys.lang === "zh" ? "晨雾" : "Morning Mist") : t(p.labelKey)}</div>
-            </button>
-          );
-        })}
+      <div className="wall-current">
+        <WallpaperSample id={sys.wallpaper}/>
+        <strong>{t(WALLPAPER_PRESETS.find(p=>p.id===sys.wallpaper)!.labelKey)}</strong>
       </div>
+      {[true,false].map(nature => <div key={String(nature)} className="wall-group">
+        <SectionLabel>{nature ? (sys.lang==="zh" ? "自然航拍" : "Landscapes") :
+          (sys.lang==="zh" ? "抽象流光" : "Abstract")}</SectionLabel>
+        <div className="wall-grid">
+          {WALLPAPER_PRESETS.filter(p=>isFlight(p.id)===nature).map(p=>
+            <button key={p.id} type="button" data-wall={p.id} aria-pressed={sys.wallpaper===p.id}
+              onClick={()=>sys.setWallpaper(p.id)}>
+              <span className="wall-preview"><WallpaperSample id={p.id}/></span>
+              <span>{t(p.labelKey)}</span>
+              {sys.wallpaper===p.id && <b aria-hidden>✓</b>}
+            </button>
+          )}
+        </div>
+      </div>)}
+      <SettingsCard>
+        <Row label={sys.lang==="zh" ? "动态壁纸" : "Animate wallpaper"}>
+          <input aria-label={sys.lang==="zh" ? "动态壁纸" : "Animate wallpaper"} type="checkbox"
+            checked={sys.prefs.wallpaperMotion} onChange={e=>sys.configure({wallpaperMotion:e.target.checked})}/>
+        </Row>
+        <Row label={sys.lang==="zh" ? "深色模式下调暗壁纸" : "Dim wallpaper in Dark Mode"}>
+          <input aria-label={sys.lang==="zh" ? "深色模式下调暗壁纸" : "Dim wallpaper in Dark Mode"} type="checkbox"
+            checked={sys.prefs.wallpaperTint} onChange={e=>sys.configure({wallpaperTint:e.target.checked})}/>
+        </Row>
+      </SettingsCard>
       <p className="mt-5" style={{ ...dim, fontSize: 14 }}>{t("wallpaper.note")}</p>
     </ContentFrame>
   );
