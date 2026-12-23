@@ -230,7 +230,6 @@ function DockSeparator() {
 // The same artwork is mounted in the Dock, Launchpad and Mission Control.
 // Local paint IDs keep the gradients independent when multiple copies are open.
 const finishes = {
-  projects: ["#9068ff","#33229a"],
   photos: ["#fff","#cedaff"],
   maps: ["#69efbb","#249ddc"],
   weather: ["#0857e3","#69d7ff"],
@@ -574,7 +573,6 @@ function GlassApp({ app }: { app: keyof typeof finishes }) {
             <circle cx="81" cy="20" r="7" fill="#ff595e" />
           </>
         );
-      case "projects": return <g stroke="white" strokeWidth="6" strokeLinejoin="round" fill="none"><path d="M15 38 50 16 85 38 50 58Z" fill="#d3ccff99"/><path d="M15 51 50 72 85 51M15 64 50 85 85 64"/></g>;
       case "photos": return <>{["#ef5555","#ff9944","#ffc333","#7ec352","#28bcca","#347dfa","#8a58d3","#ee5098"].map((c,i)=><ellipse key={c} cx="50" cy="30" rx="12" ry="21" fill={c} opacity=".84" transform={"rotate("+45*i+" 50 50)"}/>)}</>;
       case "maps": return <><path d="M0 26 100 79M37 0 64 100" stroke="white" strokeWidth="13"/><circle cx="50" cy="50" r="31" fill="#1369d2" stroke="white" strokeWidth="4"/><path d="M50 26 69 69 50 60 31 69Z" fill="#fff"/></>;
       case "weather": return <><circle cx="66" cy="34" r="19" fill="#ffdd57"/><path d="M26 76a15 15 0 0 1-2-30 22 22 0 0 1 43 4 14 14 0 1 1 4 26Z" fill="white"/></>;
@@ -717,7 +715,6 @@ export const dockAppItems: DockAppItem[] = [
   { nameKey: "dock.game2048",   svgIcon: <GlassApp app="game2048" />, appId: "game2048" },
   { nameKey: "dock.minesweeper", svgIcon: <GlassApp app="minesweeper" />, appId: "minesweeper" },
   { nameKey: "dock.snake",      svgIcon: <GlassApp app="snake" />, appId: "snake" },
-  { nameKey: "dock.projects", svgIcon: <GlassApp app="projects" />, appId:"projects" },
   { nameKey: "dock.photos", svgIcon: <GlassApp app="photos" />, appId:"photos" },
   { nameKey: "dock.maps", svgIcon: <GlassApp app="maps" />, appId:"maps" },
   { nameKey: "dock.weather", svgIcon: <GlassApp app="weather" />, appId:"weather" },
@@ -726,7 +723,7 @@ export const dockAppItems: DockAppItem[] = [
   { nameKey: "dock.tetris",     svgIcon: <GlassApp app="tetris" />, appId: "tetris" },
 ];
 
-const defaultPins = ["finder","safari","projects","photos","notes","vscode","music"];
+const defaultPins = ["finder","safari","photos","notes","vscode","music"];
 const pinKey = "k4rto.dock.pins.v1";
 
 function normalizePins(saved: unknown): string[] {

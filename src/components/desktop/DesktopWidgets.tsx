@@ -33,7 +33,7 @@ function WidgetCard({
   );
 }
 
-export function DesktopWidgets({onProjects}:{onProjects:()=>void}) {
+export function DesktopWidgets() {
   const t = useT();
   const { lang } = useSystem();
   const [now, setNow] = useState<Date | null>(null);
@@ -58,7 +58,7 @@ export function DesktopWidgets({onProjects}:{onProjects:()=>void}) {
       className="desktop-cards pointer-events-none absolute left-5 top-12 z-[2] hidden w-[344px] flex-col gap-4 xl:flex"
       aria-label={t("desktop.widgets.label")}
     >
-      <Featured open={onProjects}/>
+      <Featured />
       <WidgetCard>
         <div className="text-[14px] font-semibold leading-none text-[#ff453a]">{month}</div>
         <div className="mt-4 grid grid-cols-7 gap-x-2 gap-y-3 text-center">

@@ -6,17 +6,17 @@ import { ControlCenter } from "@/components/menubar/ControlCenter";
 import { useSystem, useT } from "@/contexts/SystemContext";
 
 const pages = [
-  ["projects","photos","maps","weather","notes","terminal","calendar","clock","arcade","vscode","freeform","settings"],
+  ["photos","maps","weather","notes","terminal","calendar","clock","arcade","vscode","freeform","settings"],
   ["textedit","calculator","preview","word","game2048","minesweeper","snake","tetris"],
 ];
 const pinned = ["finder","safari","music"];
 
-export function Featured({open}:{open:()=>void}) {
+export function Featured() {
   const zh = useSystem().lang === "zh";
-  return <button className="mist-feature" onClick={open}>
-    <span>{zh ? "精选作品" : "Featured"}</span>
-    <strong>Desktop OS</strong><span aria-hidden>↗</span>
-  </button>;
+  return <a className="mist-feature" href="https://github.com/K4RTO" target="_blank" rel="noopener noreferrer">
+    <span>{zh ? "项目作品" : "Projects"}</span>
+    <strong>GitHub</strong><span aria-hidden>↗</span>
+  </a>;
 }
 
 export function MobileHome({open, search, inactive}:{
@@ -42,7 +42,7 @@ export function MobileHome({open, search, inactive}:{
       <button onClick={()=>setLang(zh?"en":"zh")}>{zh?"EN":"中"}</button>
       <ControlCenter open={open}/>
     </header>
-    <Featured open={()=>open("projects")}/>
+    <Featured />
     <div className="home-shortcuts">
       <button onClick={()=>open("preview",{fileName:"Resume.pdf",publicPath:"/K4RTO/Resume.pdf",filePath:"/K4RTO/Resume.pdf"})}>
         <svg viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5zM14 2v6h5M9 13h6m-6 4h6"/></svg>{zh?"简历":"Résumé"}

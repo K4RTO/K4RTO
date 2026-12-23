@@ -190,13 +190,6 @@ const apps: Record<string, AppDefinition> = {
     category: "media",
     permissions: ["network", "audio"],
   },
-  projects: {
-    id: "projects", name: "Projects", icon: null, singleInstance: true,
-    component: lazy(() => import("./projects/Projects")),
-    defaultRect: { x: 140, y: 55, width: 960, height: 670 },
-    minSize: { width: 450, height: 370 },
-    bundleId: "com.k4rto.projects", version: "1.0.0", category: "developer",
-  },
   photos: {
     id: "photos", name: "Photos", icon: null, singleInstance: true,
     component: lazy(() => import("./photos/Photos")),

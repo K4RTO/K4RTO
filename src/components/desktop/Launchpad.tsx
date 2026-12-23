@@ -6,7 +6,7 @@ import { dockAppItems, type DockAppItem } from "@/components/dock/Dock";
 import { useSystem, useT } from "@/contexts/SystemContext";
 import { withBase } from "@/lib/paths";
 
-const home = ["finder","safari","projects","photos","music","notes","calendar","weather","maps","clock","settings","arcade"];
+const home = ["finder","safari","photos","music","notes","calendar","weather","maps","clock","settings","arcade"];
 const folders = [
   { en:"Productivity", zh:"效率工具", ids:["word","textedit","preview","calculator","freeform"] },
   { en:"Developer", zh:"开发工具", ids:["terminal","vscode"] },

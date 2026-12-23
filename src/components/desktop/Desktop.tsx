@@ -320,7 +320,7 @@ function DesktopContent() {
 
           {/* Desktop icons + right-click */}
           <DesktopGrid onLaunchApp={launch} />
-          {prefs.widgets && !prefs.focus && <DesktopWidgets onProjects={()=>launch("projects")} />}
+          {prefs.widgets && !prefs.focus && <DesktopWidgets />}
           </>}
 
           {/* Window Layer */}

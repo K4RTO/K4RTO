@@ -59,7 +59,7 @@ const PORTFOLIO_COMMANDS: PortfolioCommand[] = [
     icon: "🐙",
     label:    { en: "GitHub Profile",     zh: "GitHub 主页" },
     subtitle: { en: "github.com/K4RTO",   zh: "github.com/K4RTO" },
-    keywords: ["github", "git", "source", "repo", "项目"],
+    keywords: ["github", "git", "source", "repo", "projects", "项目"],
     action: { type: "openExternal", url: "https://github.com/K4RTO" },
   },
   {
