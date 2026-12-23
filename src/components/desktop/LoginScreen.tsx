@@ -4,6 +4,22 @@ import { useEffect, useState } from "react";
 import { useSystem, useT } from "@/contexts/SystemContext";
 import { withBase } from "@/lib/paths";
 
+// The static lock screen can paint before React loads. Buffer one gesture
+// without recording the key, persisting a login, or skipping the normal exit.
+const bufferUnlock = `(function(){
+  var root = document.currentScript.parentElement;
+  function remember(e) {
+    if (e.type === 'keydown' && ['Shift','Meta','Control','Alt','CapsLock','Tab'].includes(e.key)) return;
+    root.pendingUnlock = true;
+  }
+  root.addEventListener('click', remember, true);
+  document.addEventListener('keydown', remember);
+  root.addEventListener('lock-ready', function(){
+    root.removeEventListener('click', remember, true);
+    document.removeEventListener('keydown', remember);
+  }, {once:true});
+})();`;
+
 interface LoginScreenProps {
   onOpening: () => void;
   /** Called when the user dismisses the lock screen (login, ESC, or click-anywhere). */
@@ -75,6 +91,12 @@ export function LoginScreen({ onOpening, onUnlock }: LoginScreenProps) {
       if (["Shift", "Meta", "Control", "Alt", "CapsLock", "Tab"].includes(e.key)) return;
       if (!closing) handleUnlock();
     }
+    const root = document.querySelector<HTMLElement & { pendingUnlock?: boolean }>(".login-layer");
+    root?.dispatchEvent(new Event("lock-ready"));
+    if (root?.pendingUnlock) {
+      delete root.pendingUnlock;
+      handleUnlock();
+    }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -110,6 +132,7 @@ export function LoginScreen({ onOpening, onUnlock }: LoginScreenProps) {
         cursor: "pointer",
       }}
     >
+      <script dangerouslySetInnerHTML={{ __html: bufferUnlock }} />
       {/* Subtle dim overlay so the foreground content reads clearly on bright palettes */}
       <div
         className="absolute inset-0"
