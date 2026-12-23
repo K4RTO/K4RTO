@@ -207,7 +207,7 @@ export default function Tetris(_props: AppComponentProps) {
   const [level, setLevel] = useState(0);
   const zh = useSystem().lang === "zh";
   const [stage, setStage] = useState(0);
-  const target = [0, 2, 5, 10, 12, 14, 16, 18, 20, 22, 24][stage];
+  const target = [0, 2, 5, 8, 11, 14, 16, 18, 20, 22, 24][stage];
   const [held, setHeld] = useState<TetrominoKey | null>(null);
   const [usedHold, setUsedHold] = useState(false);
   const accent = skins[useProgress().skin];
@@ -271,12 +271,15 @@ export default function Tetris(_props: AppComponentProps) {
   const tryMove = useCallback((dx: number, dy: number) => {
     const p = pieceRef.current;
     if (!p) return false;
-    const candidate = { ...p, x: p.x + dx, y: p.y + dy };
-    if (fits(boardRef.current, candidate)) {
-      setPiece(candidate);
-      return true;
+    let moved = p;
+    for (let step = 0; step < Math.max(1, Math.abs(dx)); step++) {
+      const candidate = { ...moved, x: moved.x + Math.sign(dx), y: moved.y + dy };
+      if (!fits(boardRef.current, candidate)) break;
+      moved = candidate;
     }
-    return false;
+    if (moved === p) return false;
+    setPiece(moved);
+    return true;
   }, []);
 
   /** Lock the current piece into the board, scan for line clears, score,
@@ -427,8 +430,8 @@ export default function Tetris(_props: AppComponentProps) {
           if(!start || status!=="playing") return;
           const dx=e.changedTouches[0].clientX-start.x, dy=e.changedTouches[0].clientY-start.y;
           if(Math.max(Math.abs(dx),Math.abs(dy))<10) rotate("cw");
-          else if(Math.abs(dx)>Math.abs(dy)) tryMove(Math.sign(dx),0);
-          else if(dy>44) hardDrop();
+          else if(Math.abs(dx)>Math.abs(dy)) tryMove(Math.sign(dx) * Math.min(5, Math.ceil(Math.abs(dx) / 44)), 0);
+          else if(dy > 56 && dy > Math.abs(dx) * 1.5) hardDrop();
           else if(dy<0) rotate("ccw");
           else if(tryMove(0,1)) setScore(s=>s+1);
         }}
@@ -529,7 +532,7 @@ export default function Tetris(_props: AppComponentProps) {
 
         <div style={{ fontSize: 11, color: "rgba(230,237,243,0.55)", lineHeight: 1.55, marginTop: 4 }}>
           <span className="block-desktop">{t("tetris.hint")}</span>
-          <span className="block-phone">{zh?"轻点旋转 · 左右滑移动 · 下划到底":"Tap to rotate · Swipe sideways · Swipe down to drop"}</span>
+          <span className="block-phone">{zh?"轻点旋转 · 长滑多格 · 直下长滑到底":"Tap to rotate · Slide to move · Swipe straight down far to drop"}</span>
         </div>
       </div>
       </div>

@@ -185,16 +185,16 @@ function hasAnyMove(b: Board): boolean {
 }
 
 const CHALLENGES = [
-  { target: 32, limit: 26 },
-  { target: 64, limit: 46 },
+  { target: 32, limit: 28 },
+  { target: 64, limit: 54 },
+  { target: 128, limit: 96 },
   { target: 128, limit: 82 },
-  { target: 128, limit: 68 },
-  { target: 256, limit: 156 },
-  { target: 256, limit: 130 },
-  { target: 512, limit: 310 },
-  { target: 512, limit: 260 },
-  { target: 1024, limit: 595 },
-  { target: 2048, limit: 1140 },
+  { target: 256, limit: 186 },
+  { target: 256, limit: 164 },
+  { target: 512, limit: 360 },
+  { target: 512, limit: 314 },
+  { target: 1024, limit: 640 },
+  { target: 2048, limit: 1200 },
 ];
 
 function moveStatus(board: Board, moves: number, target: number, limit: number, keepPlaying: boolean): Status {
@@ -336,7 +336,7 @@ export default function Game2048(_props: AppComponentProps) {
     const dy = t1.clientY - start.y;
     const ax = Math.abs(dx);
     const ay = Math.abs(dy);
-    if (Math.max(ax, ay) < 24) return;
+    if (Math.max(ax, ay) < 24 || Math.abs(ax - ay) < 8) return;
     if (ax > ay) apply(dx > 0 ? "right" : "left");
     else         apply(dy > 0 ? "down" : "up");
   }, [apply]);

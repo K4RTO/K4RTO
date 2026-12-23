@@ -116,7 +116,7 @@ export default function Snake(_props: AppComponentProps) {
   // adopts it iff it's not a 180° reversal of the current heading.
   const dirRef = useRef<Direction>(direction);
   useEffect(() => { dirRef.current = direction; }, [direction]);
-  const pendingDirRef = useRef<Direction | null>(null);
+  const pendingDirRef = useRef<Direction[]>([]);
 
   const snakeRef = useRef(snake);
 
@@ -128,26 +128,29 @@ export default function Snake(_props: AppComponentProps) {
     if (next) setWrap(false);
     setFood(next ? { x: 8, y: 10 } : randomFreeCell(s));
     setDirection("right");
-    pendingDirRef.current = null;
+    dirRef.current = "right";
+    pendingDirRef.current = [];
     setScore(0);
     setStatus(ready ? "ready" : "playing");
   }, [stage]);
 
   // Game tick — only runs while status === "playing". Pause / over freezes it.
   useEffect(() => {
-    if (status !== "playing") return;
+    if (status !== "playing") {
+      pendingDirRef.current = [];
+      return;
+    }
     const obstacles = rocks(stage);
     const id = setInterval(() => {
         const prev = snakeRef.current;
         // Apply pending direction if it's a legal turn.
         let nextDir = dirRef.current;
-        const pending = pendingDirRef.current;
+        const pending = pendingDirRef.current.shift();
         if (pending && !opposite(pending, dirRef.current)) {
           nextDir = pending;
           dirRef.current = pending;
           setDirection(pending);
         }
-        pendingDirRef.current = null;
 
         const head = prev[0];
         const dx = nextDir === "left" ? -1 : nextDir === "right" ? 1 : 0;
@@ -185,14 +188,17 @@ export default function Snake(_props: AppComponentProps) {
         }
         snakeRef.current = newSnake;
         setSnake(newSnake);
-    }, stage ? 174 - stage * 9 : TICK_MS);
+    }, stage ? 174 - stage * 7 : TICK_MS);
     return () => clearInterval(id);
   }, [status, wrap, stage, target, score, golden, best, food]);
 
   const turn = useCallback((dir: Direction) => {
-    pendingDirRef.current = dir;
+    if (status !== "playing" && status !== "ready") return;
+    const queue = pendingDirRef.current;
+    const last = queue[queue.length - 1] ?? dirRef.current;
+    if (queue.length < 2 && last !== dir && !opposite(last, dir)) queue.push(dir);
     setStatus(s => s === "ready" ? "playing" : s);
-  }, []);
+  }, [status]);
 
   // Keyboard input — buffer into pendingDirRef so fast double-presses don't
   // get dropped between ticks.

@@ -130,17 +130,36 @@ function floodReveal(b: Cell[][], startR: number, startC: number) {
   }
 }
 
+function revealTargets(board: Cell[][], r: number, c: number): [number, number][] {
+  const cell = board[r][c];
+  if (cell.rock || cell.flagged) return [];
+  if (!cell.revealed) return [[r, c]];
+  if (!cell.neighbors) return [];
+
+  const covered: [number, number][] = [];
+  let flags = 0;
+  for (let y = r - 1; y <= r + 1; y++) {
+    for (let x = c - 1; x <= c + 1; x++) {
+      const near = board[y]?.[x];
+      if (!near || near.rock || near.revealed) continue;
+      if (near.flagged) flags++;
+      else covered.push([y, x]);
+    }
+  }
+  return flags === cell.neighbors ? covered : [];
+}
+
 const CHALLENGES = [
-  { rows: 8, cols: 8, mines: 8, target: 42 },
+  { rows: 8, cols: 8, mines: 8, target: 50 },
   { rows: 9, cols: 10, mines: 14, target: 68 },
-  { rows: 10, cols: 11, mines: 20, target: 90 },
-  { rows: 11, cols: 11, mines: 22, target: 95 },
-  { rows: 11, cols: 12, mines: 25, target: 103 },
-  { rows: 12, cols: 12, mines: 28, target: 112 },
-  { rows: 12, cols: 14, mines: 32, target: 124 },
-  { rows: 13, cols: 14, mines: 36, target: 134 },
-  { rows: 14, cols: 14, mines: 40, target: 144 },
-  { rows: 14, cols: 16, mines: 46, target: 154 },
+  { rows: 10, cols: 11, mines: 20, target: 84 },
+  { rows: 11, cols: 11, mines: 22, target: 90 },
+  { rows: 11, cols: 12, mines: 25, target: 98 },
+  { rows: 12, cols: 12, mines: 28, target: 106 },
+  { rows: 12, cols: 14, mines: 32, target: 118 },
+  { rows: 13, cols: 14, mines: 36, target: 128 },
+  { rows: 14, cols: 14, mines: 40, target: 139 },
+  { rows: 14, cols: 16, mines: 46, target: 150 },
 ];
 
 function countSafe(board: Cell[][]) {
@@ -197,7 +216,9 @@ export default function Minesweeper(_props: AppComponentProps) {
   }, [status, startTime]);
 
   function handleReveal(r: number, c: number) {
-    if (status === "won" || status === "lost" || board[r][c].rock || board[r][c].flagged || board[r][c].revealed) return;
+    if (status === "won" || status === "lost") return;
+    const targets = revealTargets(board, r, c);
+    if (!targets.length) return;
     const working = cloneBoard(board);
     const runStart = startTime ?? Date.now();
     if (status === "ready") {
@@ -205,11 +226,11 @@ export default function Minesweeper(_props: AppComponentProps) {
       setStatus("playing");
       setStartTime(runStart);
     }
-    if (working[r][c].mine) {
+    if (targets.some(([y, x]) => working[y][x].mine)) {
       for (const row of working) for (const cell of row) if (cell.mine) cell.revealed = true;
       setStatus("lost");
     } else {
-      floodReveal(working, r, c);
+      for (const [y, x] of targets) floodReveal(working, y, x);
       if (countSafe(working) >= target) {
         setStatus("won");
         const seconds = Math.floor((Date.now() - runStart) / 1000);
@@ -341,7 +362,7 @@ export default function Minesweeper(_props: AppComponentProps) {
       {/* Footer hint + best time */}
       <div className="flex items-center justify-between text-[11px] flex-shrink-0" style={{ color: "#000" }}>
         <span className="mine-desktop">{t("minesweeper.hint")}</span>
-        <span className="mine-phone">{zh?"轻点探测 · 长按插旗 · 拖动大棋盘":"Tap to reveal · Hold to flag · Pan large boards"}</span>
+        <span className="mine-phone">{zh?"长按插旗 · 旗数相符点数字展开 · 拖动棋盘":"Hold to flag · Tap matched numbers · Drag to pan"}</span>
         {!level && best !== null && (
           <span style={{ fontWeight: 600 }}>
             {t("minesweeper.best", { n: String(best) })}
