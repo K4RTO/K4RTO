@@ -154,6 +154,7 @@ export default function Music({ windowId }: AppComponentProps) {
   const {dispatch}=useWindowManager();
   const full=useRef(state.windows.get(windowId)?.rect);
   function resize(){
+    if (!mini) stopCapture();
     if (document.querySelector('[data-phone][data-app="music"]')) {setMini(!mini);return;}
     const rect=state.windows.get(windowId)?.rect;
     if(!rect)return;
@@ -165,10 +166,10 @@ export default function Music({ windowId }: AppComponentProps) {
   return (
     <div data-mini={mini} style={{background:"radial-gradient(ellipse at top left,"+tint+"50,transparent 75%),#0b1016"}} data-library={library} data-viz={vizMode} className="flex flex-col w-full h-full bg-black overflow-y-auto">
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs text-white/80">
-        <button data-command="mini" onClick={resize}>{mini?(zh?"展开":"Expand"):"Mini"}</button>
+        <button aria-pressed={mini} data-command="mini" onClick={resize}>{mini?(zh?"展开":"Expand"):"Mini"}</button>
         <button aria-expanded={library} onClick={() => setLibrary(v => !v)}>{library ? "▾" : "▸"} {zh ? "资料库" : "Library"}</button>
-        <a className="hover:underline" target="_blank" rel="noopener noreferrer" href="https://accounts.spotify.com/login">{zh ? "登录 Spotify ↗" : "Log in ↗"}</a>
-        <button title={zh ? "登录后重新加载播放器" : "Reload player after login"} onClick={() => { setLoading(true); setPlayerVersion(n => n + 1); }}>{zh ? "重载" : "Reload"}</button>
+        <a className="hover:underline" target="_blank" rel="noopener noreferrer" href="https://accounts.spotify.com/login">{zh ? "登录 Spotify ↗" : "Spotify login ↗"}</a>
+        <button title={zh ? "登录后重新加载播放器" : "Reload player after login"} onClick={() => { setLoading(true); setPlayerVersion(n => n + 1); }}>{zh ? "登录后重载" : "Reload after login"}</button>
         <a href={link} target="_blank" rel="noopener noreferrer" className="text-emerald-300 hover:underline"
           title={zh ? "曲目可能仅支持试听，在 Spotify 打开歌单" : "Playback may be limited to previews. Open playlist in Spotify"}>
           {loading && "… "}{zh ? "打开歌单 ↗" : "Open playlist ↗"}
@@ -282,7 +283,7 @@ export default function Music({ windowId }: AppComponentProps) {
           )}
         </div>
       )}
-      {vizMode === "off" && (
+      {!mini && vizMode === "off" && (
         <button
           onClick={() => setMode("bars")}
           className="flex-shrink-0 text-[11px] py-1"

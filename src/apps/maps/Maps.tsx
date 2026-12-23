@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSystem } from "@/contexts/SystemContext";
 
 const cities: [string, string, number, number][] = [
@@ -37,6 +37,8 @@ for (let lat=-55; lat<82; lat+=3) {
 export default function Maps() {
   const zh = useSystem().lang === "zh";
   const [angle, setAngle] = useState(115);
+  const drag = useRef<{ x: number; angle: number } | null>(null);
+  const moved = useRef(false);
   const [spin, setSpin] = useState(false);
   const [selected, setSelected] = useState(0);
   const [saved, setSaved] = useState<string[]>([]);
@@ -76,7 +78,23 @@ export default function Maps() {
   }
   return <section className="h-full overflow-auto text-white text-sm flex flex-wrap items-center gap-4 p-4" style={{background:"radial-gradient(circle at 32% 40%,#1c4360,#080d1a 70%)"}}>
     <div className="flex-1 min-w-[215px]">
-      <svg viewBox="0 0 300 300" className="w-full max-h-[450px]">
+      <svg viewBox="0 0 300 300" className="w-full max-h-[450px]" style={{ touchAction: "pan-y pinch-zoom" }}
+        onPointerDown={e => {
+          moved.current = false;
+          drag.current = e.isPrimary && e.pointerType === "touch" ? { x: e.clientX, angle } : null;
+        }}
+        onPointerMove={e => {
+          const start = drag.current;
+          if (!start || !e.isPrimary) return;
+          const dx = e.clientX - start.x;
+          if (!moved.current && Math.abs(dx) < 8) return;
+          moved.current = true;
+          setSpin(false);
+          const longitude = start.angle - dx * 180 / e.currentTarget.clientWidth;
+          setAngle(((longitude % 360) + 540) % 360 - 180);
+        }}
+        onPointerUp={() => { drag.current = null; }}
+        onPointerCancel={() => { drag.current = null; }}>
         <circle cx="150" cy="150" r="144" stroke="#76d8ef" fill="#153450"/>
         {[.3,.6,.85].map(k => <ellipse key={k} cx="150" cy="150" rx={143*k} ry="143" stroke="#ffffff20" fill="none"/>)}
         <path fill="#7edecb" d={land.map(([a,b]) => {
@@ -85,7 +103,7 @@ export default function Maps() {
         }).join("")}/>
         {cities.map(([name,local,a,b],i) => {
           const point = project(a,b);
-          return point && <circle key={name} cx={point[0]} cy={point[1]} r={i === selected ? 6 : 4} stroke="white" strokeWidth="1.5" fill={saved.includes(name) ? "#fbbf24" : "#f34c65"} className="cursor-pointer" onClick={() => focusCity(i)}><title>{zh ? local : name}</title></circle>;
+          return point && <circle key={name} cx={point[0]} cy={point[1]} r={i === selected ? 6 : 4} stroke="white" strokeWidth="1.5" fill={saved.includes(name) ? "#fbbf24" : "#f34c65"} className="cursor-pointer" onClick={() => { if (!moved.current) focusCity(i); }}><title>{zh ? local : name}</title></circle>;
         })}
       </svg>
       <div className="flex gap-3 justify-center items-center mt-3">

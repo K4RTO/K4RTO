@@ -341,6 +341,8 @@ export default function Finder({ windowId }: AppComponentProps) {
   const selectedFile=selectedNames.at(-1)??null;
   const setSelectedFile=useCallback((name:string|null)=>setSelectedNames(name?[name]:[]),[]);
   const dragged=React.useRef<string[]>([]);
+  const press = React.useRef<{ id: number; x: number; y: number; time: number } | null>(null);
+  const skipOpen = React.useRef(false);
   const [tags,setTags]=useTags();
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [sortCol, setSortCol] = useState<"name" | "size" | "kind" | "date">("name");
@@ -573,6 +575,7 @@ export default function Finder({ windowId }: AppComponentProps) {
   const openCtxMenu = useCallback((e: React.MouseEvent, file: FileEntry) => {
     e.preventDefault();
     e.stopPropagation();
+    if (e.currentTarget.closest("[data-phone]")) skipOpen.current = true;
     setSelectedFile(file.name);
     setCtxMenu({ x: e.clientX, y: e.clientY, file });
   }, []);
@@ -704,7 +707,28 @@ export default function Finder({ windowId }: AppComponentProps) {
     const folder=canCreate && file.type==="folder" && editable(fs?.getEntry(file.fullPath));
     return {
       draggable:canCreate && file.type==="file" && editable(fs?.getEntry(file.fullPath)),
+      onPointerDown: (e: React.PointerEvent) => {
+        skipOpen.current = false;
+        press.current = e.pointerType === "touch" && e.isPrimary && e.currentTarget.closest("[data-phone]")
+          ? { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp } : null;
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        const start = press.current;
+        if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) {
+          press.current = null;
+          skipOpen.current = true;
+        }
+      },
+      onPointerCancel: () => { press.current = null; },
+      onPointerUp: (e: React.PointerEvent) => {
+        const start = press.current;
+        press.current = null;
+        if (start?.id === e.pointerId && !skipOpen.current && e.timeStamp - start.time >= 450) {
+          openCtxMenu(e, file);
+        }
+      },
       onClick:(e:React.MouseEvent)=>{
+        if (skipOpen.current && e.detail > 0) return;
         if(e.currentTarget.closest("[data-phone]") && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
           if(e.detail<2) openFile(file);
           return;

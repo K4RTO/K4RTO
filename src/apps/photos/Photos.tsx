@@ -21,6 +21,7 @@ export default function Photos() {
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
   const [index, setIndex] = useState<number | null>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   const viewer = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -102,11 +103,24 @@ export default function Photos() {
       if (e.key === "ArrowLeft") step(-1);
       if (e.key === "ArrowRight") step(1);
     }}>
-      <div className="flex-1 min-h-0">{picture(photo,true)}</div>
+      <div className="flex-1 min-h-0" style={{ touchAction: "pan-y pinch-zoom" }}
+        onTouchStart={e => {
+          const p = e.touches[0];
+          swipe.current = e.touches.length === 1 ? { x: p.clientX, y: p.clientY } : null;
+        }}
+        onTouchCancel={() => { swipe.current = null; }}
+        onTouchEnd={e => {
+          const start = swipe.current;
+          swipe.current = null;
+          if (!start || e.touches.length || shown.length < 2) return;
+          const dx = e.changedTouches[0].clientX - start.x;
+          const dy = e.changedTouches[0].clientY - start.y;
+          if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+        }}>{picture(photo,true)}</div>
       <div className="flex items-center gap-5 p-4 text-lg">
-        <button onClick={() => step(-1)}>‹</button><span className="truncate text-xs">{photo.title}</span><button onClick={() => step(1)}>›</button>
-        <button className="ml-auto" onClick={() => document.fullscreenElement ? document.exitFullscreen() : viewer.current?.requestFullscreen?.().catch(() => setFailed(true))}>⛶</button>
-        <button onClick={close}>×</button>
+        <button aria-label={zh ? "上一张" : "Previous photo"} disabled={shown.length < 2} onClick={() => step(-1)}>‹</button><span className="truncate text-xs">{photo.title}</span><button aria-label={zh ? "下一张" : "Next photo"} disabled={shown.length < 2} onClick={() => step(1)}>›</button>
+        <button aria-label={zh ? "切换全屏" : "Toggle fullscreen"} disabled={!document.fullscreenEnabled} className="ml-auto" onClick={() => document.fullscreenElement ? document.exitFullscreen() : viewer.current?.requestFullscreen?.().catch(() => setFailed(true))}>⛶</button>
+        <button aria-label={zh ? "关闭照片" : "Close photo"} onClick={close}>×</button>
       </div>
     </div>}
   </section>;

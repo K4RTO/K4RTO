@@ -526,7 +526,12 @@ export default function Notes({ windowId }: AppComponentProps) {
             ref={searchRef}
             type="search"
             value={noteQuery}
-            onKeyDown={e => { if (e.key === "Enter" && sorted.length) setSelId(sorted[0].id); }}
+            onKeyDown={e => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing || !sorted.length) return;
+              e.preventDefault();
+              setSelId(sorted[0].id);
+              setPanel(2);
+            }}
             onChange={e => setNoteQuery(e.target.value)}
             placeholder={t("notes.searchPlaceholder")}
             className="w-full"
@@ -625,7 +630,7 @@ export default function Notes({ windowId }: AppComponentProps) {
                 editor's selection. Disabled for pinned notes. */}
             <FormatToolbar
               editorRef={editorRef}
-              disabled={!!sel.pinned}
+              disabled={!!sel.pinned || markdown !== null}
               pinnedLabel={sel.pinned ? t("notes.portfolio.protected") : null}
               t={t}
             />
@@ -702,7 +707,7 @@ export default function Notes({ windowId }: AppComponentProps) {
                 <button aria-pressed={!!sel.favorite} onClick={()=>revise(sel,{favorite:!sel.favorite})}>
                   {sel.favorite?(lang==="zh"?"取消置顶":"Unpin"):(lang==="zh"?"置顶":"Pin")}
                 </button>
-                <button onClick={()=>setMarkdown(markdown===null ? editorRef.current?.innerText??"" : null)}>Markdown</button>
+                <button aria-pressed={markdown !== null} onClick={()=>setMarkdown(markdown===null ? editorRef.current?.innerText??"" : null)}>Markdown</button>
                 <button onClick={()=>{
                   const text=prompt(lang==="zh"?"待办事项":"Checklist item")?.trim();
                   if(text)revise(sel,{tasks:[...sel.tasks??[],{text,done:false}]});

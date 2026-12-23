@@ -827,6 +827,10 @@ html, body {
   border-radius: 10px;
 }
 .menu-list > button:disabled { opacity: .5; }
+@media (pointer:coarse) {
+  .menu-list > button {min-height:44px}
+  [data-phone] .finder-files {-webkit-touch-callout:none}
+}
 .menu-list > button:enabled:is(:hover,:focus-visible), .search-list > [data-selected="true"] {
   background: linear-gradient(#ffffff1a,transparent), color-mix(in srgb, var(--accent, #0058d0) 80%, #062673);
   box-shadow: inset 0 1px #ffffff3d, 0 2px 5px #06123524;
@@ -1455,6 +1459,11 @@ html[data-reduce-motion=true] .mobile-home :is(button,a):active {transform:none}
 [data-phone][data-app=preview] .app-tools > span:first-child {max-width:100px}
 [data-phone][data-app=preview] .app-tools :is(a,button) {min-height:36px}
 [data-phone][data-app=music] [data-mini] {overflow:auto}
+[data-phone][data-app=music] [data-mini=true] {justify-content:safe center;padding:12px;gap:8px}
+[data-phone][data-app=music] [data-mini=true] .spotify-host {flex:0 0 152px}
+[data-phone][data-app=photos] [tabindex="-1"] > div:last-child {gap:6px;padding:12px}
+[data-phone][data-app=photos] [tabindex="-1"] button {min-width:44px;min-height:44px}
+[data-phone][data-app=photos] [tabindex="-1"] button:disabled {opacity:.35}
 [data-phone][data-app=music] [data-mini] > div:first-child {justify-content:flex-start;gap:5px}
 [data-phone][data-app=music] :is(button,a) {min-height:36px;display:inline-flex;align-items:center;padding-inline:7px}
 [data-phone][data-app=maps] section {justify-content:center;padding:14px}

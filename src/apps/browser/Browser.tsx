@@ -982,7 +982,7 @@ export default function Browser({ windowId }: AppComponentProps) {
   }, [addTabAndNavigate]);
 
   const goBack = useCallback(() => {
-    updateActiveTab(tab => tab.histIdx > 0 ? { ...tab, histIdx: tab.histIdx - 1 } : tab);
+    updateActiveTab(tab => tab.histIdx >= 0 ? { ...tab, histIdx: tab.histIdx - 1 } : tab);
   }, [updateActiveTab]);
 
   const goForward = useCallback(() => {
@@ -990,7 +990,12 @@ export default function Browser({ windowId }: AppComponentProps) {
   }, [updateActiveTab]);
 
   const goHome = useCallback(() => {
-    updateActiveTab(tab => ({ ...tab, histIdx: -1 }));
+    updateActiveTab(tab => {
+      if (tab.histIdx < 0 || !tab.hist[tab.histIdx]) return tab;
+      // An empty URL is the start page. Keep the previous page reachable.
+      const hist = [...tab.hist.slice(0, tab.histIdx + 1), ""].slice(-HISTORY_LIMIT);
+      return { ...tab, hist, histIdx: hist.length - 1 };
+    });
     setInputUrl("");
   }, [updateActiveTab]);
 
@@ -1157,8 +1162,8 @@ export default function Browser({ windowId }: AppComponentProps) {
 
   // ── Render ─────────────────────────────────────────────────────────────
 
-  const canGoBack = activeTab.histIdx > 0;
-  const canGoForward = activeTab.histIdx >= 0 && activeTab.histIdx < activeTab.hist.length - 1;
+  const canGoBack = activeTab.histIdx >= 0;
+  const canGoForward = activeTab.histIdx < activeTab.hist.length - 1;
   const isHttps = url.startsWith("https://");
 
   const navBtnStyle = (enabled: boolean): React.CSSProperties => ({
