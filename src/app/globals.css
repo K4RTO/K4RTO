@@ -942,6 +942,8 @@ html, body {
 [data-app="notes"] .notes-workspace { min-width: 610px; }
 [data-app="vscode"] .app-viewport > :first-child { min-width: 570px; }
 [data-app="settings"] .app-viewport > :first-child { min-width: 740px; }
+[data-app="settings"] .app-viewport h1 {font-size:23px;font-weight:650;line-height:1.3;letter-spacing:-.025em}
+[data-app="settings"] .wall-current strong {font-size:14px;font-weight:600}
 [data-app="clock"] .app-viewport > :first-child,
 [data-app="calendar"] .app-viewport > :first-child { min-width: 600px; }
 @container (max-width: 740px) {

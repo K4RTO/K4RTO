@@ -1,7 +1,7 @@
 "use client";
 
 // Eight evergreen silhouettes, generated once on the first flight.
-// Red marks bark, green carries light on the needles, alpha preserves gaps.
+// Red marks bark, green carries needle light, blue stores snow exposure.
 let atlas: HTMLCanvasElement | undefined;
 export function forestAtlas() {
   if (atlas) return atlas;
@@ -33,7 +33,9 @@ export function forestAtlas() {
         const length = sign*(3+width*Math.pow(y/base,pine ? .36 : fir ? .72 : .96))*(.43+.62*random());
         const drop = Math.abs(length)*((pine ? -.28 : fir ? .47 : .12)+.37*random());
         const start = y+random()*6;
-        ctx.strokeStyle = "rgb(0,"+Math.round(45+random()*87+sign*23+(1-y/base)*38)+",0)";
+        const light=Math.round(45+random()*87+sign*23+(1-y/base)*38);
+        const snow=Math.round(255*Math.min(1,.12+.54*(1-y/base)+.4*Math.abs(length)/width));
+        ctx.strokeStyle = `rgb(0,${light},${snow})`;
         ctx.lineWidth = 1.2+random()*2;
         ctx.beginPath();
         ctx.moveTo(center,start);

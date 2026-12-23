@@ -19,9 +19,12 @@ function heightAt(x: number, z: number, scene: Flight) {
     const rock = Math.sin(x*.72+7*t)*.39 + Math.cos(x*1.87-17*t)*.18;
     const fold = Math.sin(3*t+x*.21)+.62*Math.cos(7*t-.31*x);
     if (scene==="alpine") {
-      const edge = Math.abs(x-3*Math.sin(2*t));
-      const crag = .34-Math.abs(Math.sin(x*1.14+11*t+.72*fold))*.57;
-      return Math.min(-3,-16 + Math.min(11,edge*.57) + fold*2.35 + rock*2.4 + crag);
+      // Broad glacial shoulders with branching gullies, no clipped summit plane.
+      const bank=x-4*Math.sin(2*t)-1.2*Math.cos(3*t);
+      const rise=1-Math.exp(-bank*bank/213);
+      const spur=Math.sin(.12*x+2*t+.48*fold);
+      const ravine=Math.sin(.48*x-4*t+.8*spur+.4*fold);
+      return -14.6+rise*(7.6+1.42*spur)+1.22*fold+.56*rock-.88*Math.exp(-9*ravine*ravine);
     }
     if (scene==="coast") {
       const bank=x-3-4.5*Math.sin(2*t)-2.8*Math.cos(5*t);
@@ -45,20 +48,20 @@ function heightAt(x: number, z: number, scene: Flight) {
     + .44 * Math.sin(.57*x - 9*t) + .19 * Math.cos(1.25*x + 19*t);
 }
 
-function quality(scale:number, slow:number, stable:number) {
+function quality(scale:number, slow:number, stable:number, ceiling=1) {
   if (slow>=12) return Math.max(.7,scale-.15);
-  return stable>=3 ? Math.min(1,scale+.15) : scale;
+  return stable>=3 ? Math.min(ceiling,scale+.15) : scale;
 }
 
 function qualityMonitor() {
   let samples = 0, slow = 0, stable = 0, fastest = 1000/60;
-  return (scale:number, dt:number) => {
-    if (dt>=200) return scale;
+  return (scale:number, dt:number, ceiling=1) => {
     if (dt>=8) fastest = Math.min(fastest,dt);
-    if (dt>fastest*1.65) slow++;
-    if (++samples<90) return scale;
+    if (dt>fastest*1.65 || (scale>=1 && dt>20)) slow++;
+    // Hidden tabs reset the monitor on resume. React to sustained stalls early.
+    if (++samples<90 && slow<12) return scale;
     stable = slow<=2 ? stable+1 : 0;
-    const next = quality(scale,slow,stable);
+    const next = quality(scale,slow,stable,ceiling);
     if (next!==scale) stable = 0;
     // Refresh rate can change when moving between displays or entering low power mode.
     fastest = 1000/60;
@@ -157,7 +160,9 @@ function terrain(scene: Flight) {
         }
       }
     }
+    let cell=0;
     for (let x=-104; x<104; x++) {
+      while(xs[cell+1]<=x) cell++;
       const near = x>=-20 && x<20;
       const t = z*Math.PI*2/PERIOD;
       const moisture = .52+.26*Math.sin(.39*x+3*t+Math.sin(7*t))+.22*Math.cos(.68*x-6*t);
@@ -165,11 +170,23 @@ function terrain(scene: Flight) {
       const count = near ? 5 : 1;
       for (let i=0; i<count; i++) {
         if (random()>.14+moisture) continue;
-        const u=x+random(), v=z+random(), y=heightAt(u,v,scene)-.09;
-        if ((water && y < (scene==="coast" ? -9.45 : -9.85)) || (scene==="alpine" && (y>-7 || random()<.65))) continue;
-        const slope = Math.abs(heightAt(u+.4,v,scene)-heightAt(u-.4,v,scene));
-        if (slope>.56+random()*.95) continue;
-        const h=(.64+random()*1.05)*(.71+.53*moisture);
+        const u=x+random(), v=z+random();
+        const alpine=scene==="alpine";
+        let y=heightAt(u,v,scene)-.09;
+        if (water && y < (scene==="coast" ? -9.45 : -9.85)) continue;
+        let slope = Math.abs(heightAt(u+.4,v,scene)-heightAt(u-.4,v,scene));
+        if (alpine) {
+          slope=Math.hypot(slope,heightAt(u,v+.4,scene)-heightAt(u,v-.4,scene));
+          const grove=.5+.5*Math.sin(.85*u+5*t+1.7*moisture);
+          if (slope>.77 || y>-7.8+grove || random()>(.10+.58*grove*grove)*(1-slope)) continue;
+          // Match the diagonal shared by the two ground triangles above.
+          const k=cell+(u>=xs[cell+1] ? 1 : 0), j=Math.floor(v*2);
+          const a=(u-xs[k])/(xs[k+1]-xs[k]), b=v*2-j;
+          const right=sample(k+1,j), top=sample(k,j+1);
+          y=(a+b<=1 ? (1-a-b)*sample(k,j)+a*right+b*top
+            : (a+b-1)*sample(k+1,j+1)+(1-b)*right+(1-a)*top)-.05;
+        } else if (slope>.56+random()*.95) continue;
+        const h=(.64+random()*1.05)*(.71+.53*moisture)*(alpine ? .67-.19*slope : 1);
         const r=h*(.25+.13*random()), shade=treeTint(moisture,slope,y,random());
         const lean=(random()-.5)*r*.44;
         castCrown(shadows,u,y,v,h,r,scene==="coast" ? coastalSun : inlandSun);
@@ -435,6 +452,7 @@ void main() {
   bool bark = false;
   bool plant = tree.z>3.5;
   float edgeLight = 0.;
+  float snowLoad = 0.;
   // Complementary coverage avoids a hard silhouette swap or a second blend pass.
   if (tree.z>0. && !plant) {
     float threshold = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -463,6 +481,7 @@ void main() {
     edgeLight = smoothstep(.15,.85,tree.y)*(.38+.62*leaf)*smoothstep(.08,.65,lighting);
     if (mode!=3) edgeLight=(edgeLight+forwardLight*.45*leaf)*(1.-.78*shadow);
     light=clamp(lighting+.21*leaf+.085*needle-.15*shadow+.08*grain,.08,1.);
+    snowLoad=.18+.43*leaf+.24*needle;
   } else if (tree.z>1.5) {
     bark = true;
     // Longitudinal fissures in world space; texture repeats after 120 units.
@@ -474,13 +493,14 @@ void main() {
     vec2 st = vec2(.5+.47*tree.x,1.-tree.y);
     float slot = min(7.,floor((tree.z-.52)*16.6667));
     vec4 fir = texture(firs,vec2((max(0.,slot)+st.x)/8.,st.y));
-    if (mode==3) {
+    if (mode==3 || mode==1) {
       // Keep coarse mip levels from merging adjacent crowns into a flat skyline.
       float firTip = .045+1.18*(1.-tree.y);
       if (abs(tree.x)>mix(1.,firTip,smoothstep(8.,23.,d))) discard;
     }
     if (fir.a < mix(.44,.21,smoothstep(10.,56.,d))) discard;
     bark = fir.r>.55;
+    snowLoad=fir.b;
     light = .05+.21*tree.y+.13*tree.x+.63*fir.g+.10*grain+.19*(tree.z-.7);
     if (bark) light=.22+.13*tree.x;
   }
@@ -503,7 +523,7 @@ void main() {
       }
     }
     if (mode == 1) {
-      float strata = texture(landNoise,vec2((x+.3*y)*.032,track/120.+y*.004)).r-.5;
+      float strata = texture(landNoise,vec2((x+.3*y)*.032,track/120.+y*.004+.009*patchNoise)).r-.5;
       float seam = abs(strata+.15*grain+.14*detail);
       float fissure=(1.-smoothstep(.01,.092,seam))*(1.-smoothstep(18.,46.,d));
       float snow = smoothstep(.37,.84,normal.y-.025*(y+7.)+.32*detail+.17*strata-.14*fissure-.10*normal.x);
@@ -515,7 +535,12 @@ void main() {
       surface += vec3(.32,.19,.09)*smoothstep(-9.,-3.,y)*shade;
       float rim=1.-clamp(dot(normal,-normalize(world)),0.,1.);
       surface+=vec3(.29,.16,.075)*rim*rim*snow*smoothstep(-.32,.48,sun);
-      if (tree.z>0.) surface=vec3(.07,.11,.17)*(.6+light);
+      if (tree.z>0.) {
+        float frost=smoothstep(.28,.84,snowLoad+.19*detail+.13*light);
+        vec3 needles=vec3(.095,.155,.205)*(.64+light);
+        vec3 powder=mix(vec3(.40,.49,.65),vec3(.97,.82,.76),clamp(light-.35*shadow,0.,1.));
+        surface=mix(needles,powder,.78*frost);
+      }
       surface=mix(surface,vec3(.78,.75,.85),.65*smoothstep(12.,17.,-y));
     } else if (mode==3 && elevation<0.) {
       vec2 drift = vec2(cos(phase*3.),sin(phase*3.))*.012;
@@ -565,6 +590,11 @@ void main() {
     vec3 air = mode==1 ? vec3(.74,.71,.81) : mode==2 ? vec3(.72,.73,.72) : vec3(.15,.33,.49);
     surface=mix(surface,air,.54*smoothstep(10.,72.,d));
     float alpha = 1.-smoothstep(30.,76.,d);
+    if (mode==1) {
+      float bank=d+3.*sin(.24*x+3.*t)+2.*sin(.45*x-4.*t);
+      surface=mix(surface,vec3(.73,.69,.79),.65*smoothstep(19.,55.,bank));
+      alpha=1.-smoothstep(36.,69.,bank);
+    }
     if (mode==3) {
       // Keep near ridges opaque. World-space folds vary the extinction distance.
       float folds=sin(.32*x+3.*t)+.65*cos(.56*x-5.*t);
@@ -711,8 +741,8 @@ export default function MistFlight({sceneId}:{sceneId:Flight}) {
     let frame = 0, elapsed = 0, last = 0;
     const touch = matchMedia("(pointer: coarse)");
     const lowCore = (navigator.hardwareConcurrency || 8) <= 2;
-    const ceiling = lowCore ? .85 : 1;
-    let scale = ceiling, due = 0, monitor = qualityMonitor();
+    const initial = lowCore ? .85 : 1;
+    let ceiling=initial, scale = initial, due = 0, monitor = qualityMonitor();
     function tick(now: number) {
       if (!scene || !canvas || document.hidden) return;
       frame = requestAnimationFrame(tick);
@@ -721,14 +751,14 @@ export default function MistFlight({sceneId}:{sceneId:Flight}) {
       if (last) {
         const dt = now-last;
         elapsed += dt;
-        const next = Math.min(ceiling,monitor(scale,dt));
+        const next = monitor(scale,dt,ceiling);
         if (next!==scale) {
           scale = next;
           sizeCanvas();
         }
       }
       last = now;
-      scene.draw(elapsed,scale);
+      scene.draw(elapsed,Math.min(1,scale));
       if (!canvas.dataset.ready) canvas.dataset.ready = "true";
     }
     function resume() {
@@ -740,12 +770,14 @@ export default function MistFlight({sceneId}:{sceneId:Flight}) {
     function sizeCanvas() {
       if (!canvas) return;
       const limit = lowCore ? 960 : touch.matches ? 1100 : 1536;
-      const ratio = scale*Math.min(devicePixelRatio, limit/Math.max(innerWidth,innerHeight));
+      const base=Math.min(devicePixelRatio, limit/Math.max(1,innerWidth,innerHeight));
+      ceiling=lowCore || devicePixelRatio<=1 ? initial : Math.min(devicePixelRatio/base,touch.matches ? 1.25 : 1.5);
+      const ratio = scale*base;
       canvas.width = Math.round(innerWidth*ratio);
       canvas.height = Math.round(innerHeight*ratio);
     }
     function resize() {
-      scale = ceiling;
+      scale = initial;
       sizeCanvas();
       resume();
     }

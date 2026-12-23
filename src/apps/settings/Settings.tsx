@@ -80,8 +80,8 @@ function IconTile({ color, children, large = false }: { color: string; children:
     <div
       className="flex items-center justify-center flex-shrink-0"
       style={{
-        width: large ? 76 : 30,
-        height: large ? 76 : 30,
+        width: large ? 76 : 26,
+        height: large ? 76 : 26,
         borderRadius: large ? 20 : 8,
         background: color,
         boxShadow: "inset 0 1px 0 rgba(255,255,255,0.35), 0 2px 5px rgba(0,0,0,0.22)",
@@ -123,7 +123,7 @@ function Row({
     <div className="flex items-center min-h-[58px] px-4 gap-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
       {icon}
       <div className="min-w-0 flex-1">
-        <div style={{ color: "rgba(255,255,255,0.88)", fontSize: 16, fontWeight: 600, lineHeight: 1.25 }}>{label}</div>
+        <div style={{ color: "rgba(255,255,255,0.88)", fontSize: 14, fontWeight: 500, lineHeight: 1.4 }}>{label}</div>
         {desc && <div className="mt-1 truncate" style={{ ...dim, fontSize: 13 }}>{desc}</div>}
       </div>
       {children}
@@ -217,7 +217,7 @@ function GeneralPane() {
       <SettingsCard className="mt-0 mb-5">
         <div className="flex flex-col items-center text-center px-8 py-9">
           <IconTile color="linear-gradient(#bfc1c9,#8c8f98)" large>{glyphs.general}</IconTile>
-          <h1 className="mt-5" style={{ color: "rgba(255,255,255,0.92)", fontSize: 30, lineHeight: 1.15, fontWeight: 800 }}>
+          <h1 className="mt-5" style={{ color: "rgba(255,255,255,0.92)" }}>
             {t("settings.general")}
           </h1>
           <p className="mt-2" style={{ ...dim, maxWidth: 560, fontSize: 16, lineHeight: 1.45, fontWeight: 600 }}>
@@ -263,7 +263,7 @@ function AppearancePane() {
 
   return (
     <ContentFrame>
-      <h1 className="pt-1 pb-4" style={{ color: "rgba(255,255,255,0.94)", fontSize: 30, fontWeight: 800 }}>{t("settings.appearance")}</h1>
+      <h1 className="pt-1 pb-4" style={{ color: "rgba(255,255,255,0.94)" }}>{t("settings.appearance")}</h1>
 
       <SectionLabel>{t("appearance.section.appearance")}</SectionLabel>
       <SettingsCard className="mb-5">
@@ -379,7 +379,7 @@ function WallpaperPane() {
 
   return (
     <ContentFrame>
-      <h1 className="pt-1 pb-4" style={{ color: "rgba(255,255,255,0.94)", fontSize: 30, fontWeight: 800 }}>{t("settings.wallpaper")}</h1>
+      <h1 className="pt-1 pb-4" style={{ color: "rgba(255,255,255,0.94)" }}>{t("settings.wallpaper")}</h1>
       <div className="wall-current">
         <WallpaperSample id={sys.wallpaper}/>
         <strong>{t(WALLPAPER_PRESETS.find(p=>p.id===sys.wallpaper)!.labelKey)}</strong>
@@ -546,8 +546,8 @@ export default function Settings({ windowId }: AppComponentProps) {
             K4
           </div>
           <div className="min-w-0">
-            <div className="truncate" style={{ color: "rgba(255,255,255,0.94)", fontSize: 17, fontWeight: 800 }}>{t("settings.accountName")}</div>
-            <div style={{ ...dim, fontSize: 14, fontWeight: 600 }}>{t("settings.appleAccount")}</div>
+            <div className="truncate" style={{ color: "rgba(255,255,255,0.94)", fontSize: 15, fontWeight: 650 }}>{t("settings.accountName")}</div>
+            <div style={{ ...dim, fontSize: 13, fontWeight: 500 }}>{t("settings.appleAccount")}</div>
           </div>
         </div>
 
@@ -562,11 +562,11 @@ export default function Settings({ windowId }: AppComponentProps) {
                   disabled={!supported(p)} onClick={() => navigate(p.id)} aria-pressed={active} title={supported(p)?t(p.labelKey):t("menu.unsupported")}
                   className="disabled:opacity-40 w-full flex items-center gap-3 rounded-[12px] px-3 text-left"
                   style={{
-                    height: 42,
+                    height: 36,
                     color: active ? "white" : "rgba(255,255,255,0.84)",
                     background: active ? "linear-gradient(#0a84ff,#0067df)" : "transparent",
-                    fontSize: 17,
-                    fontWeight: 700,
+                    fontSize: 14,
+                    fontWeight: 500,
                   }}
                 >
                   <IconTile color={p.color}>{p.glyph}</IconTile>
