@@ -236,7 +236,7 @@ uniform vec3 sunRay;
 ${tide}
 ${windField}
 flat out float species;
-flat out vec4 crownFrame;
+flat out float inverseHeight;
 uniform float cameraZ;
 uniform float cameraX;
 uniform bool solid;
@@ -245,7 +245,6 @@ uniform float aspect;
 out vec3 tree;
 out vec3 world;
 out float track;
-out float blend;
 out float lighting;
 out vec2 woodAxis;
 void main() {
@@ -260,9 +259,14 @@ void main() {
   if (solid) {
     depth = root.z;
     height = root.w;
+    // Keep the full-height atlas as the opaque core. All limbs unfold together
+    // around its trunk, starting with zero projected area at the CPU cutoff.
+    float limit = min(detailRange,height*16.);
+    float growth = 1.-smoothstep(.54,1.,depth/max(.001,limit));
     float angle = shape.z*133.;
     mat2 rotation = mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
     vec2 radial = rotation*position.xz;
+    radial *= growth;
     float h = position.y;
     float reach = length(radial);
     if (species==1.) {
@@ -285,13 +289,13 @@ void main() {
     float freeTip = reach*smoothstep(0.,.15,h);
     bend += shape.x*freeTip*.055*tip;
     if (crown.z>2.5 && flutter>0.) {
-      bend += .009*crown.y*flutter*sin(phase*113.+angle+position.x*9.+h*11.);
+      bend += growth*.009*crown.y*flutter*sin(phase*113.+angle+position.x*9.+h*11.);
     }
     p.x += bend;
     p.y -= .013*freeTip*abs(breeze);
     vec2 direction = crown.z<2.5 ? rotation*crown.xy : radial;
     woodAxis = direction;
-    lighting = .16+.32*h+.32*dot(direction,normalize(sunRay.xz))+.13*shape.z;
+    lighting = .13+.32*h+.26*dot(direction,normalize(sunRay.xz))+.13*shape.z;
   } else if (ocean && crown.z>6.5) {
     float a=arrival(p.x,p.z*.05235987756);
     float age=fract((a+.57)/6.283185307)*2.95;
@@ -324,10 +328,7 @@ void main() {
       p.x += .035*height*crown.y*gust(position.x,position.z)*(1.-smoothstep(24.,56.,depth));
     }
   }
-  float limit = min(detailRange,height*16.);
-  blend = 1.-smoothstep(.54,1.,depth/max(.001,limit));
-  float baseY = solid ? root.y : position.y-height*crown.y;
-  crownFrame=vec4(baseY,depth,1./max(.001,height),tint*127.);
+  inverseHeight=1./max(.001,height);
   float d = solid ? p.z : depth;
   // Instanced roots arrive in camera space; anchor noise and shadows to the terrain.
   track = solid ? p.z+cameraZ : p.z;
@@ -341,11 +342,10 @@ precision highp float;
 in vec3 tree;
 in vec3 world;
 in float track;
-in float blend;
 in float lighting;
 in vec2 woodAxis;
 flat in float species;
-flat in vec4 crownFrame;
+flat in float inverseHeight;
 uniform int mode;
 uniform float phase;
 uniform sampler2D landNoise;
@@ -463,18 +463,6 @@ void main() {
   bool plant = tree.z>3.5;
   float edgeLight = 0.;
   float snowLoad = 0.;
-  // Complementary coverage avoids a hard silhouette swap or a second blend pass.
-  if (tree.z>0. && !plant) {
-    bool mesh = blend>=1.;
-    if (blend>0. && blend<1.) {
-      // Project both surfaces onto the root plane so branch depth cannot split the mask.
-      float h=clamp((y*crownFrame.y/d-crownFrame.x)*crownFrame.z,0.,1.);
-      float seed=crownFrame.w;
-      float threshold = .10+.80*h+.075*sin(23.*h+seed);
-      mesh = threshold<blend;
-    }
-    if ((tree.z>1.5) != mesh) discard;
-  }
   if (plant) {
     float h=tree.y, side=abs(tree.x)/max(.01,sqrt(lighting));
     float fleck=textureLod(landNoise,tree.xy*.027,1.-lighting).r;
@@ -520,12 +508,16 @@ void main() {
       if (abs(tree.x)>mix(1.,firTip,smoothstep(8.,23.,d))) discard;
     }
     // Preserve thin branches when a small crown spans only a few texels.
-    float small=smoothstep(12.,48.,d*crownFrame.z);
+    float small=smoothstep(12.,48.,d*inverseHeight);
     if (fir.a < mix(.40,.18,small)) discard;
     bark = fir.r>.55;
     snowLoad=fir.b;
     light = .05+.21*tree.y+.13*tree.x+.63*fir.g+.10*grain+.19*(tree.z-.7);
     if (bark) light=.22+.13*tree.x;
+    else {
+      light+=.05-.12*shadow;
+      edgeLight=.42*fir.b*smoothstep(.08,.65,light)*(1.-.78*shadow);
+    }
   }
   vec3 tint = species==0. ? vec3(.84,1.,.97) : species==1. ? vec3(1.19,1.08,.73) : vec3(.81,.94,1.12);
   if (plant) tint = tree.z>5.5 ? vec3(.85,.93,.62) : vec3(1.24,1.13,.69);
