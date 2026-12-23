@@ -84,7 +84,7 @@ export function ControlCenter({open}:{open:(app:string)=>void}) {
         <header className="flex items-center justify-between"><strong>{panel==="controls"?control:alerts}</strong>
           <button aria-label={zh?"关闭":"Close"} onClick={()=>setPanel(null)}>×</button></header>
         {panel==="controls"?<>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="control-options grid grid-cols-2 gap-2">
             <button aria-pressed={sys.prefs.focus} onClick={()=>sys.configure({focus:!sys.prefs.focus})}>☾　{zh?"专注模式":"Focus"}</button>
             <button aria-pressed={sys.resolvedTheme==="dark"} onClick={()=>sys.setTheme(sys.resolvedTheme==="dark"?"light":"dark")}>◐　{zh?"深色模式":"Dark mode"}</button>
             <button aria-pressed={sys.prefs.reduceMotion} onClick={()=>sys.configure({reduceMotion:!sys.prefs.reduceMotion})}>{zh?"减少动态效果":"Reduce motion"}</button>
@@ -92,7 +92,7 @@ export function ControlCenter({open}:{open:(app:string)=>void}) {
           </div>
           <label>{zh?"页面亮度":"Page brightness"} · {brightness}%<input type="range" min="40" max="100" value={brightness} onChange={e=>light(+e.target.value)}/></label>
           <label>{zh?"提示音量":"Sound effects"} · {volume}%<input type="range" min="0" max="100" value={volume} onChange={e=>{sound(+e.target.value);try{localStorage.setItem("os:volume",e.target.value);}catch{}}} onPointerUp={()=>chime(volume)} onKeyUp={()=>chime(volume)}/></label>
-          <div className="flex gap-2"><button className="grow text-left" onClick={()=>launch("music")}>♫　Spotify {music&&player?" · "+time(player.seconds):" ↗"}</button>
+          <div className="control-player flex gap-2"><button className="grow text-left" onClick={()=>launch("music")}>♫　Spotify {music&&player?" · "+time(player.seconds):" ↗"}</button>
           {music && player && <button onClick={()=>window.dispatchEvent(new Event("os:toggle"))}>{player.playing?(zh?"暂停":"Pause"):(zh?"播放":"Play")}</button>}</div>
         </>:<>
           {!items.length && <p className="my-5 text-center opacity-70">{zh?"暂无新通知":"No new notifications"}</p>}

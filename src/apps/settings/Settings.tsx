@@ -397,7 +397,7 @@ function WallpaperPane() {
               aria-pressed={active}
             >
               <div style={{ height: 104, borderRadius: 13, background: p.swatch, boxShadow: "inset 0 1px 0 rgba(255,255,255,0.22)" }} />
-              <div style={{ color: "rgba(255,255,255,0.88)", fontSize: 15, fontWeight: 700 }}>{t(p.labelKey)}</div>
+              <div style={{ color: "rgba(255,255,255,0.88)", fontSize: 15, fontWeight: 700 }}>{p.id === "mist" ? (sys.lang === "zh" ? "晨雾" : "Morning Mist") : t(p.labelKey)}</div>
             </button>
           );
         })}
@@ -470,6 +470,7 @@ export default function Settings({ windowId }: AppComponentProps) {
   const [sidebar, setSidebar] = useState(true);
   const sel = history[index];
   function navigate(id: PaneId) {
+    if (search.current?.closest("[data-phone]")) setSidebar(false);
     if (sel === id) return;
     setHistory([...history.slice(0, index + 1), id]);
     setIndex(index + 1);
@@ -513,7 +514,7 @@ export default function Settings({ windowId }: AppComponentProps) {
   const terms: Partial<Record<PaneId, string>> = {
     appearance: "外观 强调色 颜色 主题 深色 浅色 自动 边栏 sidebar accent color theme light dark auto",
     general: "通用 语言 地区 中文 英文 language region english",
-    wallpaper: "墙纸 壁纸 背景 background " + WALLPAPER_PRESETS.map(p => t(p.labelKey)).join(" "),
+    wallpaper:  "晨雾 Morning Mist 墙纸 壁纸 背景 background " + WALLPAPER_PRESETS.map(p => t(p.labelKey)).join(" "),
   };
   const matches = panes.filter(p => [p.id, t(p.labelKey), terms[p.id]].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
 

@@ -45,9 +45,9 @@ const LS_KEY = "system_state_v1";
 const DEFAULTS: SystemState = {
   prefs: preferences,
   lang: "en",
-  theme: "dark",                       // ← Default dark per Phase 1 plan
+  theme: "light",
   accent: "#0058d0",                   // ← Default macOS blue
-  wallpaper: "monterey-dark",          // ← Default procedural wallpaper variant
+  wallpaper: "mist",
   sidebarSize: "medium",
 };
 
@@ -138,7 +138,7 @@ export function SystemProvider({ children }: { children: ReactNode }) {
   // Initialize from storage (SSR returns defaults; client hydrates the same defaults
   // because the inline script in layout.tsx already applied them to <html>).
   const [state, setState] = useState<SystemState>(() => DEFAULTS);
-  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("dark");
+  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
   const [hydrated, setHydrated] = useState(false);
 
   // After mount, hydrate from localStorage and apply to document

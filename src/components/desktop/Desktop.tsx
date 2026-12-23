@@ -1,6 +1,7 @@
 "use client";
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { MobileHome } from "./MobileHome";
 import { MenuBar } from "@/components/menubar/MenuBar";
 import { Dock } from "@/components/dock/Dock";
 import { Window } from "@/components/window/Window";
@@ -37,12 +38,28 @@ function LoadingSpinner() {
 
 function DesktopContent() {
   const { state, dispatch, closeWindow } = useWindowManager();
+  const [mobile,setMobile] = useState(false);
+  useEffect(()=>{
+    const media=matchMedia("(max-width: 760px), (max-height: 500px) and (pointer: coarse)");
+    const sync=()=>setMobile(media.matches);
+    sync();
+    media.addEventListener("change",sync);
+    return ()=>media.removeEventListener("change",sync);
+  },[]);
   const { launch: startApp, kill, getProcessByWindowId } = useProcesses();
   const launch = useCallback((appId:string,meta?:Record<string,string>)=>{
+    if (mobile && !meta) {
+      const existing = state.windowOrder.findLast(id=>state.windows.get(id)?.appId===appId);
+      if (existing) {
+        if (state.windows.get(existing)?.status==="minimized") dispatch({type:"RESTORE_WINDOW",id:existing});
+        dispatch({type:"FOCUS_WINDOW",id:existing});
+        return existing;
+      }
+    }
     const id = startApp(appId,meta);
     if (id && state.windows.get(id)?.status==="minimized") dispatch({type:"RESTORE_WINDOW",id});
     return id;
-  },[startApp,state.windows,dispatch]);
+  },[startApp,state.windows,state.windowOrder,dispatch,mobile]);
   const { lang, setLang, prefs } = useSystem();
   const t = useT();
   const [spotlightOpen, setSpotlightOpen] = useState(false);
@@ -228,11 +245,12 @@ function DesktopContent() {
   }, [state, focusedWindowId, focusedProcess, closeWindow, kill, locked, dispatch, launchpadOpen, spotlightOpen, missionControlOpen, showAboutThisMac, powerState]);
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden"
+    <div className="relative w-screen h-dvh overflow-hidden"
       data-overlay={locked || launchpadOpen || spotlightOpen || missionControlOpen || showAboutThisMac || powerState !== null || undefined}>
       <Wallpaper />
       {screen !== "initial" && (
         <div inert={locked} className={screen === "locked" ? "invisible" : "contents"}>
+          {mobile ? <MobileHome open={launch} search={()=>setSpotlightOpen(true)} inactive={!!focusedWindowId}/> : <>
           <MenuBar
             onRecentApp={launch}
             activeAppName={activeAppName}
@@ -285,7 +303,8 @@ function DesktopContent() {
 
           {/* Desktop icons + right-click */}
           <DesktopGrid onLaunchApp={launch} />
-          {prefs.widgets && !prefs.focus && <DesktopWidgets />}
+          {prefs.widgets && !prefs.focus && <DesktopWidgets onProjects={()=>launch("projects")} />}
+          </>}
 
           {/* Window Layer */}
           {Array.from(state.windows.values()).map((ws) => {
@@ -294,7 +313,7 @@ function DesktopContent() {
             const AppComponent = app?.component;
 
             return (
-              <Window key={ws.id} windowState={ws}>
+              <Window mobile={mobile} key={ws.id} windowState={ws}>
                 <Suspense fallback={<LoadingSpinner />}>
                   {AppComponent && process ? (
                     <AppComponent windowId={ws.id} processId={process.id} meta={ws.meta} />
@@ -308,7 +327,7 @@ function DesktopContent() {
             );
           })}
 
-          <Dock
+          {!mobile && <Dock
             onLaunchApp={launch}
             onShowLaunchpad={() => {
               setMissionControlOpen(false);
@@ -318,7 +337,7 @@ function DesktopContent() {
               setLaunchpadOpen(false);
               setMissionControlOpen(true);
             }}
-          />
+          />}
 
           {/* About This Mac */}
           <Suspense fallback={null}>

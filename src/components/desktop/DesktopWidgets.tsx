@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { Featured } from "./MobileHome";
 import type { ReactNode } from "react";
 import { useSystem, useT } from "@/contexts/SystemContext";
 
@@ -32,7 +33,7 @@ function WidgetCard({
   );
 }
 
-export function DesktopWidgets() {
+export function DesktopWidgets({onProjects}:{onProjects:()=>void}) {
   const t = useT();
   const { lang } = useSystem();
   const [now, setNow] = useState<Date | null>(null);
@@ -54,9 +55,10 @@ export function DesktopWidgets() {
 
   return (
     <div
-      className="pointer-events-none absolute left-5 top-12 z-[2] hidden w-[344px] flex-col gap-4 xl:flex"
+      className="desktop-cards pointer-events-none absolute left-5 top-12 z-[2] hidden w-[344px] flex-col gap-4 xl:flex"
       aria-label={t("desktop.widgets.label")}
     >
+      <Featured open={onProjects}/>
       <WidgetCard>
         <div className="text-[14px] font-semibold leading-none text-[#ff453a]">{month}</div>
         <div className="mt-4 grid grid-cols-7 gap-x-2 gap-y-3 text-center">

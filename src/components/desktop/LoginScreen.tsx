@@ -93,7 +93,7 @@ export function LoginScreen({ onOpening, onUnlock }: LoginScreenProps) {
         zIndex: 100000,
         opacity: closing ? 0 : 1,
         transform: closing ? "scale(1.035)" : "none",
-        filter: closing ? "blur(8px)" : "none",
+        filter: closing && !matchMedia("(pointer: coarse)").matches ? "blur(8px)" : "none",
         transition: "opacity 400ms ease, transform 400ms ease, filter 360ms ease",
         cursor: "pointer",
       }}

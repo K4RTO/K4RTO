@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSystem } from "@/contexts/SystemContext";
+import { useWindowManager } from "@/contexts/WindowManagerContext";
 import { useProcesses } from "@/contexts/ProcessContext";
 import { PORTFOLIO_SOURCES } from "@/apps/vscode/portfolioSources";
 
@@ -10,7 +11,12 @@ const github = "https://github.com/K4RTO";
 
 export default function Projects() {
   const zh = useSystem().lang === "zh";
-  const { launch } = useProcesses();
+  const { launch: start } = useProcesses();
+  const { state, dispatch } = useWindowManager();
+  function launch(app:string) {
+    const id = start(app);
+    if (id && state.windows.get(id)?.status === "minimized") dispatch({type:"RESTORE_WINDOW", id});
+  }
   const [active, setActive] = useState(0);
   const [repos, setRepos] = useState<Repo[] | null>(null);
   const cases = [
@@ -36,13 +42,20 @@ export default function Projects() {
     return () => controller.abort();
   }, []);
 
-  return <section className="h-full overflow-auto bg-[#11131b] text-zinc-100 p-5 text-sm">
+  return <section className="case-study h-full overflow-auto bg-[#11131b] text-zinc-100 p-5 text-sm">
+    <div className="studio-cover"/>
     <header className="flex justify-between text-xs tracking-widest text-sky-300 mb-4">
       <span>K4RTO / {zh ? "项目案例" : "CASE STUDIES"}</span>
       <a target="_blank" rel="noopener noreferrer" href={github}>GitHub ↗</a>
     </header>
+    <h1 className="text-3xl font-bold">Desktop OS</h1>
+    <p className="mt-2">{zh ? "浏览器里的个人桌面" : "A browser-based workspace."}</p>
+    <div className="case-stats">
+      <span><b>23</b> {zh?"应用":"Apps"}</span>
+      <button onClick={()=>launch("arcade")}><b>40</b> {zh?"关卡":"Levels"} ↗</button>
+    </div>
     <nav className="flex flex-wrap gap-2">{cases.map((project,i) =>
-      <button className={`px-3 py-2 rounded-lg ${active === i ? "bg-white text-black" : "bg-white/5"}`} key={project.app} onClick={() => setActive(i)}>{project.title}</button>)}</nav>
+      <button aria-pressed={active===i} className={`px-3 py-2 rounded-lg ${active === i ? "bg-white text-black" : "bg-white/5"}`} key={project.app} onClick={() => setActive(i)}>{project.title}</button>)}</nav>
     <article className="my-4 rounded-2xl p-5 bg-gradient-to-br from-indigo-900 to-slate-900">
       <h2 className="font-semibold text-2xl">K4RTO · {item.title}</h2>
       <p className="mt-2 text-indigo-100">{item.story}</p>

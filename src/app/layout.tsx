@@ -17,13 +17,13 @@ export const metadata: Metadata = {
  *   2. Resolve 'auto' against `prefers-color-scheme`
  *   3. Set `<html data-theme="...">` and `<html style="--accent: ...">`
  *
- * Anything that throws falls back to dark / default accent.
+ * Anything that throws falls back to light / default accent.
  */
 const themeBootstrapScript = `(function(){
   try {
     var raw = localStorage.getItem('system_state_v1');
     var state = raw ? JSON.parse(raw) : {};
-    var theme = state.theme || 'dark';
+    var theme = state.theme || 'light';
     if (theme === 'auto') {
       theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
     }
@@ -31,7 +31,7 @@ const themeBootstrapScript = `(function(){
     var accent = state.accent || '#0058d0';
     document.documentElement.style.setProperty('--accent', accent);
   } catch (e) {
-    document.documentElement.dataset.theme = 'dark';
+    document.documentElement.dataset.theme = 'light';
   }
 })();`;
 
@@ -46,7 +46,8 @@ export default function RootLayout({
     // initial server HTML intentionally disagrees with what the client sees.
     // Without this, React would flag the mismatch and re-render the whole tree,
     // defeating the anti-flash strategy.
-    <html lang="en" data-theme="dark" suppressHydrationWarning>
+    <html lang="en" data-theme="light" suppressHydrationWarning>
+      <head><link rel="preload" as="image" href="/System/mist.webp" /></head>
       <body>
         {/*
           Per Next.js docs, beforeInteractive scripts should be placed in

@@ -120,14 +120,19 @@ export function Wallpaper() {
   },[]);
   const [simple, setSimple] = useState(false);
   useEffect(() => {
-    const layer = tide.current;
-    const motion = matchMedia("(prefers-reduced-motion: reduce), (pointer: coarse), (update: slow)");
+    const motion = matchMedia("(prefers-reduced-motion: reduce), (update: slow)" +
+      (wallpaper === "mist" ? "" : ", (pointer: coarse)"));
     const sync = () => {
-      setSimple(prefs.reduceMotion || motion.matches || (navigator.hardwareConcurrency || 8) <= 4);
+      setSimple(document.hidden || prefs.reduceMotion || motion.matches ||
+        (navigator.hardwareConcurrency || 8) <= (wallpaper === "mist" ? 2 : 4));
     };
     sync();
     motion.addEventListener("change", sync);
-    return () => motion.removeEventListener("change", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      motion.removeEventListener("change", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, [wallpaper,prefs.reduceMotion]);
 
   useEffect(() => {
@@ -178,6 +183,14 @@ export function Wallpaper() {
       };
     }));
   }, [palette]);
+
+  if (wallpaper === "mist") return (
+    <div className="wp-stage mist-scene absolute inset-0 overflow-hidden" aria-hidden
+      data-palette="mist" data-weather={weather} data-simple={simple || undefined}
+      data-time={hour<5||hour>=21?"night":hour<9?"dawn":hour<17?"day":"dusk"}>
+      <div className="mist-far" /><div className="mist-near" /><div className="os-light" />
+    </div>
+  );
 
   return (
     <div
@@ -241,6 +254,7 @@ export function Wallpaper() {
 
 // Export palette keys so Settings can render a picker
 export const WALLPAPER_PRESETS = [
+  { id: "mist", labelKey: "Morning Mist", swatch: "url(/System/mist.webp) center/cover" },
   { id: "monterey-dark", labelKey: "wallpaper.montereyDark", swatch: "linear-gradient(135deg, #0a0a4a, #2b1664)" },
   { id: "sequoia-teal",  labelKey: "wallpaper.sequoiaTeal",  swatch: "linear-gradient(135deg, #06324b, #2c8a8c)" },
   { id: "ventura-warm",  labelKey: "wallpaper.venturaWarm",  swatch: "linear-gradient(135deg, #5e1a3f, #f0a07f)" },

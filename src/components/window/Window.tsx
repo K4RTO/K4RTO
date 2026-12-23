@@ -136,10 +136,12 @@ function ResizeHandles({
 
 // --- Main Window Component ---
 export function Window({
+  mobile = false,
   windowState,
   children,
 }: {
   windowState: WindowState;
+  mobile?: boolean;
   children: ReactNode;
 }) {
   const { state, dispatch, focusWindow, closeWindow } = useWindowManager();
@@ -278,7 +280,6 @@ export function Window({
 
   // Preserve editor state, Finder history and Spotify's playback session.
   const hidden = windowState.status === "minimized" && !isMinimizing;
-  if (hidden && ["snake","game2048","minesweeper","tetris"].includes(windowState.appId)) return null;
 
   const handleClose = () => {
     // Animate fade+scale-down first, THEN actually kill the process. The
@@ -348,6 +349,7 @@ export function Window({
   return (
     <div
       className="absolute overflow-hidden window-glass-frame"
+      data-phone={mobile || undefined}
       hidden={hidden}
       data-window-id={windowState.id}
       data-front={front === windowState.id}
@@ -402,18 +404,20 @@ export function Window({
           borderBottom: "1px solid rgba(255,255,255,0.07)",
           cursor: "default",
         }}
-        onPointerDown={onDragStart}
+        onPointerDown={mobile ? undefined : onDragStart}
       >
-        <TrafficLights
+        {mobile ? <button className="phone-action" aria-label={t("menu.window.minimize")}
+          onClick={()=>dispatch({type:"MINIMIZE_WINDOW",id:windowState.id})}>‹</button> : <TrafficLights
           onClose={handleClose}
           onMinimize={handleMinimize}
           onMaximize={handleMaximize}
-        />
+        />}
         <div className="flex min-w-0 flex-1 items-center justify-center gap-2 px-2 text-[13px] font-semibold pointer-events-none">
           <AppIcon id={windowState.appId} size={18} />
           <span className="truncate">{displayTitle}</span>
         </div>
-        <div className={windowState.rect.width < 285 ? "w-3" : "w-[52px]"} />
+        {mobile ? <button className="phone-action" aria-label={t("menu.file.closeWindow")} onClick={handleClose}>×</button> :
+          <div className={windowState.rect.width < 285 ? "w-3" : "w-[52px]"} />}
       </div>
 
       {/* Content area — transparent canvas; individual apps paint their own glass */}
@@ -421,14 +425,14 @@ export function Window({
         className="app-viewport relative flex-1 overflow-auto"
         style={{
           backgroundColor: "transparent",
-          height: `calc(100% - 38px)`,
+          height: mobile ? "calc(100% - 50px)" : "calc(100% - 38px)",
         }}
       >
         {children}
       </div>
 
       {/* Resize handles */}
-      <ResizeHandles windowId={windowState.id} windowState={windowState} />
+      {!mobile && <ResizeHandles windowId={windowState.id} windowState={windowState} />}
 
       {snapZone && createPortal(<SnapPreview zone={snapZone} />,document.body)}
     </div>
