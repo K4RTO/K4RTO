@@ -31,9 +31,10 @@ export function MobileHome({open, search, inactive}:{
   const [page,setPage] = useState(0);
   function icon(id:string, label=true) {
     const name = t("dock."+id);
+    const caption = id==="settings" ? (zh?"设置":"Settings") : id==="vscode" ? "Code" : name;
     return <button key={id} aria-label={name} onClick={()=>open(id)}>
       <AppIcon id={id} size={54} />
-      {label && <span>{id==="vscode"?"Code":name}</span>}
+      {label && <span>{caption}</span>}
     </button>;
   }
   return <main className="mobile-home" inert={inactive}>

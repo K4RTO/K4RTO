@@ -1208,6 +1208,27 @@ html[data-hide-scroll=true] .app-viewport :not(:hover,:focus-within) { scrollbar
 [data-theme=light] .os-controls button[aria-pressed=true] {background:#0969ed;color:white}
 [data-theme=light] .os-controls input {accent-color:#323746}
 .os-controls .control-player {grid-row:2}
+/* The list uses inline white text for dark mode. Leave selected rows and
+   the gallery, column and special views in their native palettes. */
+[data-theme=light] .finder-files:has(> .finder-header-glass) {
+  background:#fbfcfff2;
+}
+[data-theme=light] .finder-header-glass {
+  color:#475267!important; background:#e9ecf2d9;backdrop-filter:none;
+}
+[data-theme=light] .finder-row:not([style*="0, 96, 220"]) {
+  color:#192238!important;
+}
+[data-theme=light] .finder-row:not([style*="0, 96, 220"]) > span {
+  color:#49536a!important;
+}
+[data-theme=light] .finder-row:not([style*="0, 96, 220"]):nth-child(even) {
+  background:#e7ebf38a!important;
+}
+[data-theme=light] .finder-files:has(> .finder-header-glass) .finder-bottom-glass {
+  background:#343b4c;
+}
+[data-theme=light] .finder-header-glass + div > div:only-child:not(.finder-row) > span {color:#49536a!important}
 .desktop-cards {max-height:calc(100dvh - 158px); overflow-y:auto; scrollbar-width:none;pointer-events:auto}
 .desktop-cards > * {flex-shrink:0}
 .mist-feature {
