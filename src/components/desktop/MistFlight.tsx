@@ -232,11 +232,11 @@ uniform float plantRange;
 uniform float phase;
 uniform float flutter;
 uniform bool ocean;
-uniform bool alpine;
 uniform vec3 sunRay;
 ${tide}
 ${windField}
 flat out float species;
+flat out float treeSwitch;
 uniform float cameraZ;
 uniform float cameraX;
 uniform bool solid;
@@ -256,6 +256,8 @@ void main() {
   lighting = 0.;
   woodAxis = vec2(0.);
   float tint = solid ? shape.z : crown.z;
+  // Both representations carry the same per-tree tint and root depth.
+  treeSwitch=.14+.72*fract(tint*137.31);
   species = tint<.70 ? 0. : tint<.88 ? 1. : 2.;
   if (solid) {
     depth = root.z;
@@ -320,10 +322,6 @@ void main() {
     p.y -= (1.-lighting)*crown.y*height;
   } else if (crown.z>0.) {
     tree.x = sign(crown.x);
-    if (alpine) {
-      float treeRetreat=smoothstep(22.,34.,depth);
-      p.y-=treeRetreat*crown.y*height;
-    }
     if (crown.y>0. && depth<56.) {
       p.x += .035*height*crown.y*gust(position.x,position.z)*(1.-smoothstep(24.,56.,depth));
     }
@@ -335,13 +333,7 @@ void main() {
   track = solid ? p.z+cameraZ : p.z;
   world = vec3(p.xy,d);
   float shift=cameraX*min(1.,d*.125);
-  // Carry the far fog over the ridge instead of clipping it to individual peaks.
-  float projectedY=p.y;
-  if (alpine && d>28.) {
-    float cloudDeck=-7.8+.85*sin(.21*p.x+2.*phase);
-    projectedY=mix(p.y,cloudDeck,smoothstep(28.,44.,d));
-  }
-  gl_Position = vec4((p.x-shift) * 2.0/aspect, projectedY * 2.0 + .44*d, 1.0086*d - 1.0, d);
+  gl_Position = vec4((p.x-shift) * 2.0/aspect, p.y * 2.0 + .44*d, 1.0086*d - 1.0, d);
 }`;
 
 const fragment = `#version 300 es
@@ -353,6 +345,7 @@ in float blend;
 in float lighting;
 in vec2 woodAxis;
 flat in float species;
+flat in float treeSwitch;
 uniform int mode;
 uniform float phase;
 uniform sampler2D landNoise;
@@ -472,7 +465,7 @@ void main() {
   float snowLoad = 0.;
   // Complementary coverage avoids a hard silhouette swap or a second blend pass.
   if (tree.z>0. && !plant) {
-    float threshold = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    float threshold = mode==3 ? treeSwitch : fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     if ((tree.z>1.5) != (threshold<blend)) discard;
   }
   if (plant) {
@@ -624,22 +617,21 @@ void main() {
     surface=mix(surface,air,.54*smoothstep(10.,72.,d));
     float alpha = 1.-smoothstep(30.,76.,d);
     if (mode==1) {
-      float bank=d+3.*sin(.24*x+3.*t)+2.*sin(.45*x-4.*t);
-      // Extinguish the terrain detail before fading the fog into the sky plate.
-      // Use the same low-frequency cloud colour across tree and ground fragments.
+      // Attenuate the shaded surface as a whole, never its projected height.
+      float bank=d+2.*sin(.24*x+3.*t)+1.5*sin(.45*x-4.*t);
       float roll=.5+.5*sin(.23*x+4.*t+.7*sin(.52*x-3.*t));
-      vec3 cloud=mix(vec3(.57,.59,.72),vec3(.75,.69,.78),roll);
-      surface=mix(surface,cloud,smoothstep(19.,36.,bank));
-      alpha=1.-smoothstep(36.,54.,bank);
+      vec3 cloud=mix(vec3(.53,.55,.68),vec3(.71,.66,.76),.3*roll+.7*smoothstep(5.,15.,-y));
+      surface=mix(surface,cloud,smoothstep(23.,44.,bank));
+      alpha=1.-smoothstep(44.,64.,bank);
     }
     if (mode==3) {
       // Keep near ridges opaque. World-space folds vary the extinction distance.
       float folds=sin(.32*x+3.*t)+.65*cos(.56*x-5.*t);
       float valley=smoothstep(5.,10.,-y+.72*folds);
-      float path=d+4.*folds;
-      vec3 haze=mix(vec3(.083,.174,.286),vec3(.153,.303,.435),valley);
-      surface=mix(surface,haze,smoothstep(9.,47.,path)*(.76+.18*valley));
-      alpha=1.-smoothstep(32.,68.,path);
+      float path=d+3.*folds;
+      vec3 haze=mix(vec3(.078,.155,.252),vec3(.118,.25,.372),valley);
+      surface=mix(surface,haze,smoothstep(14.,48.,path));
+      alpha=1.-smoothstep(48.,68.,path);
     }
     color=vec4(surface*alpha,alpha);
     return;
@@ -718,7 +710,6 @@ function createScene(gl: WebGL2RenderingContext, sceneId: Flight) {
   const mode = {mist:0,alpine:1,coast:2,aurora:3}[sceneId];
   gl.uniform1i(gl.getUniformLocation(program,"mode"),mode);
   gl.uniform1i(gl.getUniformLocation(program,"ocean"),mode===2 ? 1 : 0);
-  gl.uniform1i(gl.getUniformLocation(program,"alpine"),mode===1 ? 1 : 0);
   const ray = mode===2 ? coastalSun : inlandSun;
   gl.uniform3f(gl.getUniformLocation(program,"sunRay"),ray[0],ray[1],ray[2]);
   const phase = gl.getUniformLocation(program,"phase");
